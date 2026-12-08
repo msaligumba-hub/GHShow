@@ -67,6 +67,13 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Make the release public (this creates its version tag)
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release edit "v$v" --draft=false --latest --repo "${{ github.repository }}" || echo "Release v$v is already public."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: GH-Show-Setup
