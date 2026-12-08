@@ -68,6 +68,17 @@ Export writes a FreeShow `.project`, FreeShow `.show` files, ChordPro or plain t
 
 Verses and slides can be added to a service with **+ Add to this service**; they stay on this computer.
 
+## Media, text style and the look of GH Show
+
+- **Media tab**: your images and videos in folders (Backgrounds, Worship loops, Announcements, or make your own), plus the built-in backgrounds.
+  Add files, a whole folder, or drag them in. **Clicking a file only cues it in Next** — check it, choose *Wait on the first frame*, *Play right away*, *Loop*
+  or *Use as the background*, then **Go live** (Enter). Videos with sound are marked 🔊. **Clear** fades a video and its sound out.
+- ⚙ **Settings → Text style**: ten templates (Classic, Big and Bold, Hymn, Scripture, Lower Third…), size, boldness, any font on this computer,
+  position, shadow or outline, color and ALL CAPS — for all songs, one song, or all Bible verses.
+- **Appearance**: Dark, Dim or Light, any accent color, bigger buttons.
+- **Logo**: the church seal or any picture or short video, centered or full screen, and what the stage screen shows.
+- **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License).
+
 ## Built so far
 
 Operator window · projector · stage screen with chords in the service key · GH Song Book sync · built-in backgrounds · shortcuts · practice mode · crash recovery · daily local backups.

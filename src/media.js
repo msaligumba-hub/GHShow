@@ -1,0 +1,94 @@
+// GH Show — the media library: your images and videos in folders, kept in the app's data folder.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+const IMG = /\.(jpe?g|png|webp|gif|bmp)$/i, VID = /\.(mp4|webm|mov|m4v|mkv)$/i;
+const typeOf = (f) => (IMG.test(f) ? 'image' : VID.test(f) ? 'video' : null);
+const cleanName = (s) => String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+class Media {
+  constructor(dir, store, getLib, saveLib) {
+    this.dir = dir; this.getLib = getLib; this.saveLib = saveLib;
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  data() {
+    const lib = this.getLib();
+    if (!lib.media) lib.media = { folders: ['Backgrounds', 'Worship loops', 'Announcements'], items: [] };
+    return lib.media;
+  }
+  url(item) { return pathToFileURL(path.join(this.dir, item.file)).toString(); }
+  list() {
+    const m = this.data();
+    // forget files that were removed outside GH Show
+    m.items = m.items.filter((x) => fs.existsSync(path.join(this.dir, x.file)));
+    return { folders: m.folders, items: m.items.map((x) => ({ ...x, url: this.url(x) })) };
+  }
+  addFolder(name) {
+    const m = this.data(); const n = cleanName(name);
+    if (!n) throw new Error('Type a folder name.');
+    if (/^(all files|built-in)$/i.test(n)) throw new Error('That name is taken.');
+    if (!m.folders.some((f) => f.toLowerCase() === n.toLowerCase())) m.folders.push(n);
+    this.saveLib(); return this.list();
+  }
+  renameFolder(from, to) {
+    const m = this.data(); const n = cleanName(to);
+    if (!n) throw new Error('Type a folder name.');
+    m.folders = m.folders.map((f) => (f === from ? n : f));
+    m.items.forEach((x) => { if (x.folder === from) x.folder = n; });
+    this.saveLib(); return this.list();
+  }
+  deleteFolder(name) {
+    const m = this.data();
+    for (const x of m.items.filter((i) => i.folder === name)) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } }
+    m.items = m.items.filter((i) => i.folder !== name);
+    m.folders = m.folders.filter((f) => f !== name);
+    this.saveLib(); return this.list();
+  }
+  // copy files in, so the library keeps working if the originals move
+  addFiles(paths, folder) {
+    const m = this.data();
+    if (folder && !m.folders.includes(folder)) m.folders.push(folder);
+    const added = [];
+    for (const p of paths) {
+      const t = typeOf(p); if (!t) continue;
+      const base = path.basename(p);
+      const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const file = id + '-' + base.replace(/[^\w.\- ]+/g, '_');
+      fs.copyFileSync(p, path.join(this.dir, file));
+      const item = { id, name: base.replace(/\.[^.]+$/, ''), file, folder: folder || m.folders[0] || 'Backgrounds', type: t, size: fs.statSync(p).size, added: Date.now() };
+      m.items.push(item); added.push(item);
+    }
+    this.saveLib();
+    return added.map((x) => ({ ...x, url: this.url(x) }));
+  }
+  update(id, patch) {
+    const m = this.data(); const x = m.items.find((i) => i.id === id);
+    if (!x) throw new Error('That file is gone.');
+    if (patch.folder !== undefined) { if (!m.folders.includes(patch.folder)) m.folders.push(patch.folder); x.folder = patch.folder; }
+    if (patch.name !== undefined) x.name = cleanName(patch.name) || x.name;
+    if (patch.sound !== undefined) x.sound = !!patch.sound;
+    if (patch.duration !== undefined) x.duration = +patch.duration || 0;
+    this.saveLib(); return this.list();
+  }
+  remove(id) {
+    const m = this.data(); const x = m.items.find((i) => i.id === id);
+    if (x) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } m.items = m.items.filter((i) => i.id !== id); }
+    this.saveLib(); return this.list();
+  }
+  // images go into backups (videos are too big); returns [{ file, data }]
+  imagesForBackup(maxTotal = 25 * 1024 * 1024) {
+    const out = []; let total = 0;
+    for (const x of this.data().items.filter((i) => i.type === 'image')) {
+      try { const buf = fs.readFileSync(path.join(this.dir, x.file)); if (total + buf.length > maxTotal) break; total += buf.length; out.push({ file: x.file, data: buf.toString('base64') }); } catch (e) { /* skip */ }
+    }
+    return out;
+  }
+  restoreImages(list) {
+    for (const x of list || []) { const f = path.join(this.dir, path.basename(x.file)); if (!fs.existsSync(f)) fs.writeFileSync(f, Buffer.from(x.data, 'base64')); }
+  }
+  filePath(item) { return path.join(this.dir, item.file); }
+}
+
+module.exports = { Media, typeOf };

@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>GH Show output</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="output.css">
 </head>
 <body>
@@ -14,6 +15,7 @@
   <div id="bib" class="bib"><div class="bref" id="bRef"></div><div class="bcols" id="bCols"></div><div class="bcopy" id="bCopy"></div></div>
   <div id="sld" class="sld"><div class="sh" id="sHead"></div><div class="sd" id="sDet"></div></div>
   <div id="cd" class="cd" hidden><span>Service<br>starts in</span><b id="cdT"></b></div>
+  <div id="mediaL" class="medial"></div>
   <div id="logo"><img id="logoImg" alt=""></div>
   <div id="msg" hidden></div>
 </div>
@@ -28,6 +30,7 @@
     <div id="sMsg" hidden></div>
   </footer>
 </div>
+<div id="stLogo" class="stlogo"></div>
 <div id="black"></div>
 <script src="output.js"></script>
 </body>

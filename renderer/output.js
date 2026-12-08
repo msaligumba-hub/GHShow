@@ -6,6 +6,60 @@ document.getElementById(role === 'stage' ? 'stage' : 'proj').hidden = false;
 
 let bgKey = '', front = 'lyA', lastText = '';
 const SIZE = { Small: 6, Medium: 7.5, Large: 9, 'Extra large': 11 };
+const STYLE_SIZE = { S: 6, M: 7.5, L: 9, XL: 11 };
+const WEIGHT = { Regular: 500, Bold: 700, Extra: 900 };
+function applyStyle(el, st) {
+  el.className = 'lyrics';
+  if (!st) return;
+  el.style.fontFamily = `"${st.font}", "Segoe UI", Arial, sans-serif`;
+  el.style.fontWeight = WEIGHT[st.weight] || 700;
+  el.style.color = st.color || '#fff';
+  el.style.textTransform = st.caps ? 'uppercase' : 'none';
+  el.classList.add('pos-' + String(st.pos || 'Center').toLowerCase());
+  if (st.eff === 'None') el.classList.add('eff-none'); else if (st.eff === 'Outline') el.classList.add('eff-outline');
+}
+let logoKey = '';
+function setLogo(host, L) {
+  if (!L) return;
+  if (typeof L === 'string') L = { url: L, type: 'image' };
+  const key = JSON.stringify(L);
+  if (key === logoKey && host.id === 'logo') return;
+  if (host.id === 'logo') logoKey = key;
+  host.style.background = L.bg || '#000';
+  host.classList.toggle('full', L.size === 'Full screen');
+  const el = document.createElement(L.type === 'video' ? 'video' : 'img');
+  if (L.type === 'video') { el.muted = true; el.loop = true; el.autoplay = true; }
+  el.src = L.url; el.alt = '';
+  host.replaceChildren(el);
+}
+// a picture or video shown full screen; videos keep playing across updates
+let mediaKey = '', mediaEl = null, fadeT = null;
+function showMedia(m) {
+  const host = $('mediaL');
+  if (!m) {
+    if (!mediaKey) return;
+    mediaKey = '';
+    host.classList.remove('on');
+    const el = mediaEl; mediaEl = null;
+    if (el && el.tagName === 'VIDEO') { let v = el.volume; clearInterval(fadeT); fadeT = setInterval(() => { v = Math.max(0, v - 0.08); el.volume = v; if (v <= 0) { clearInterval(fadeT); el.pause(); } }, 50); }
+    setTimeout(() => { if (!mediaKey) host.replaceChildren(); }, 800);
+    return;
+  }
+  const key = m.id + '|' + m.seq;
+  if (key !== mediaKey) {
+    mediaKey = key;
+    clearInterval(fadeT);
+    const el = document.createElement(m.type === 'video' ? 'video' : 'img');
+    el.src = m.url;
+    if (m.type === 'video') { el.loop = !!m.loop; el.playsInline = true; el.preload = 'auto'; el.volume = 1; }
+    host.replaceChildren(el); mediaEl = el;
+    requestAnimationFrame(() => host.classList.add('on'));
+  }
+  if (mediaEl && mediaEl.tagName === 'VIDEO') {
+    if (m.state === 'play' && mediaEl.paused) mediaEl.play().catch(() => {});
+    if (m.state === 'pause' && !mediaEl.paused) mediaEl.pause();
+  }
+}
 
 function setBackground(bg) {
   const key = bg ? bg.type + '|' + bg.url : 'none';
@@ -43,7 +97,8 @@ function showProjector(p) {
   setBackground(p.mode === 'black' ? null : p.bg);
   $('black').classList.toggle('on', p.mode === 'black');
   $('logo').classList.toggle('on', p.mode === 'logo');
-  if (p.logo) $('logoImg').src = p.logo;
+  setLogo($('logo'), p.logo);
+  showMedia(p.mode === 'media' ? p.media : null);
   // Bible verses and announcement slides have their own layouts
   const isBible = p.mode === 'lyrics' && p.bible, isSlide = p.mode === 'lyrics' && p.slide;
   showBible(isBible ? p.bible : null, p);
@@ -52,12 +107,14 @@ function showProjector(p) {
   if (p.countdown) { $('cdT').textContent = p.countdown; cd.hidden = false; } else cd.hidden = true;
   const text = p.mode === 'lyrics' && !isBible && !isSlide ? (p.lines || []).join('\n') : '';
   const cut = p.transition === 'Cut';
-  if (text !== lastText) {
-    lastText = text;
+  const key = text + '|' + JSON.stringify(p.style || null) + p.textSize;
+  if (key !== lastText) {
+    lastText = key;
     const cur = $(front), next = $(front === 'lyA' ? 'lyB' : 'lyA');
+    next.replaceChildren(...(text ? p.lines || [] : []).map((l) => { const s = document.createElement('span'); s.textContent = l; return s; }));
+    applyStyle(next, p.style);
     [cur, next].forEach((x) => x.classList.toggle('cut', cut));
-    next.replaceChildren(...(p.lines || []).map((l) => { const s = document.createElement('span'); s.textContent = l; return s; }));
-    if (text) { fit(next, SIZE[p.textSize] || 9); next.classList.add('on'); }
+    if (text) { fit(next, p.style ? STYLE_SIZE[p.style.size] || 9 : SIZE[p.textSize] || 9); next.classList.add('on'); }
     cur.classList.remove('on');
     front = next.id;
   }
@@ -76,6 +133,10 @@ function showBible(b, p) {
     $('bRef').textContent = b.b && b.refB && b.refB !== b.ref ? `${b.ref} · ${b.refB}` : b.ref;
     const cols = $('bCols');
     cols.className = 'bcols' + (b.b ? ' two' : '');
+    const st = p.style || {};
+    cols.style.fontFamily = st.font ? `"${st.font}", Georgia, serif` : '';
+    cols.style.color = st.color || '#fff';
+    cols.style.fontWeight = WEIGHT[st.weight] || 600;
     cols.replaceChildren(...[b.a, b.b].filter(Boolean).map((x) => {
       const c = document.createElement('div'); c.className = 'bcol';
       const v = document.createElement('div'); v.className = 'bv'; v.textContent = x.abbr;
@@ -114,7 +175,11 @@ function showStage(s) {
   $('sKey').textContent = s.key ? 'Key ' + s.key : '';
   $('sCd').hidden = !s.countdown; $('sCd').textContent = s.countdown ? 'Starts in ' + s.countdown : '';
   $('sKey').hidden = !s.key;
-  $('sPart').textContent = s.stopped ? 'Not presenting' : s.mode === 'lyrics' ? s.part || '' : s.mode === 'logo' ? 'Logo on screen' : s.mode === 'clear' ? 'Words cleared' : '';
+  const showLogo = s.mode === 'logo' && s.logoMode === 'logo';
+  $('stLogo').classList.toggle('on', showLogo);
+  if (showLogo) setLogo($('stLogo'), s.logo);
+  $('black').classList.toggle('on', s.mode === 'black' || (s.mode === 'logo' && s.logoMode === 'black'));
+  $('sPart').textContent = s.media ? 'On screen: ' + s.media : s.stopped ? 'Not presenting' : s.mode === 'lyrics' ? s.part || '' : s.mode === 'logo' ? 'Logo on screen' : s.mode === 'clear' ? 'Words cleared' : '';
   const rows = $('sRows');
   rows.replaceChildren();
   rows.classList.toggle('plain', !(s.rows || []).some((r) => r.c));   // verses and slides wrap like normal text

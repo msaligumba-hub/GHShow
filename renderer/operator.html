@@ -2,8 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>GH Show</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="operator.css">
 </head>
 <body>
@@ -33,6 +34,7 @@
       <button role="tab" data-tab="songs" aria-selected="false">Songs</button>
       <button role="tab" data-tab="bible" aria-selected="false">Bible</button>
       <button role="tab" data-tab="slides" aria-selected="false">Slides</button>
+      <button role="tab" data-tab="media" aria-selected="false">Media</button>
     </nav>
     <section id="tabSet" class="tab">
       <label class="field">Service
@@ -60,6 +62,14 @@
       <ul id="slideList" class="songlist"></ul>
       <p class="muted small">Words in [BRACKETS] are placeholders for your real dates and titles.</p>
     </section>
+    <section id="tabMedia" class="tab" hidden>
+      <div id="mFolders" class="mfolders"></div>
+      <div class="mpath"><span class="muted">Media</span> › <b id="mFolderName">All files</b><span class="sp"></span><button id="mRename" class="link">Rename</button><button id="mDelFolder" class="link">Delete</button></div>
+      <div id="mDrop" class="mdrop"><b id="mAddLabel">+ Add files</b><small>or drag files or a whole folder here · JPG, PNG, MP4</small></div>
+      <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button></div>
+      <div id="mGrid" class="mgrid"></div>
+      <p class="muted small">Click a file to cue it in Next. Nothing reaches the projector until you press Go live.</p>
+    </section>
     <footer class="leftfoot">
       <span id="syncText" class="muted small">—</span>
       <button id="btnIE" title="Import or export songs">Import / Export</button>
@@ -85,8 +95,18 @@
   <aside class="right">
     <div class="phead"><span class="badge live">LIVE</span><b>Projector</b><span id="liveMode" class="muted small"></span></div>
     <div class="preview" id="pvLive"><div class="pvbg"></div><div class="pvtext"></div></div>
-    <div class="phead"><span class="badge next">NEXT</span><b id="nextLabel">—</b></div>
-    <div class="preview dim" id="pvNext"><div class="pvbg"></div><div class="pvtext"></div></div>
+    <div id="mediaCtl" class="mediactl" hidden><span id="mediaName"></span><button id="mPlay">Pause</button><button id="mRestart">Restart</button></div>
+    <div id="nextBox">
+      <div class="phead"><span class="badge next">NEXT</span><b id="nextLabel">—</b></div>
+      <div class="preview dim" id="pvNext"><div class="pvbg"></div><div class="pvtext"></div></div>
+    </div>
+    <div id="cueBox" class="cuebox" hidden>
+      <div class="phead"><span class="badge next">NEXT · CUED</span><b id="cueName"></b><span id="cueSound" class="sound" hidden>🔊 Has sound</span></div>
+      <div class="cuepv" id="cuePv"></div>
+      <div class="msgrow"><select id="cueStart" aria-label="When it goes live"><option value="pause">Wait on the first frame</option><option value="play">Play right away</option><option value="loop">Loop</option><option value="bg">Use as the background behind words</option></select><button id="cueMute">🔇 Preview muted</button></div>
+      <div class="msgrow"><button id="cueGo" class="primary">Go live ▶ <small>(Enter)</small></button><button id="cueRemove">Remove</button></div>
+      <span class="muted small">Cued only. The projector hasn't changed.</span>
+    </div>
     <div class="group">
       <b>Background</b>
       <div id="bgs" class="bgs"></div>
@@ -124,6 +144,10 @@
     <h3>Presenting</h3>
     <label class="field">When you press Stop presenting, the projector shows
       <select id="stopShows"><option value="logo">The logo</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
+  </section>
+  <section>
+    <h3>Look and feel</h3>
+    <div class="btnrow"><button id="btnStyle">Text style…</button><button id="btnAppearance">Appearance…</button><button id="btnLogoSet">Logo…</button><button id="btnKeys">Keyboard shortcuts…</button></div>
   </section>
   <section>
     <h3>Bibles</h3>
@@ -229,6 +253,65 @@
   <div id="lpList" class="apilist"></div>
   <div class="row2"><label class="field">Service starts at<input id="lpTime" type="time"></label><label class="field">Seconds per slide<input id="lpSecs" type="number" min="3" max="120" value="8"></label></div>
   <div class="btnrow" style="margin-top:12px"><button id="lpStart" class="primary">Start countdown</button></div>
+</dialog>
+
+<dialog id="styleDlg" class="wide">
+  <div class="dlghead"><h2>Text style</h2><div class="btnrow"><label class="field inl">Apply to<select id="stWhere"><option value="all">All songs (default style)</option><option value="song">This song only</option><option value="bible">All Bible verses</option></select></label><button id="stReset">Reset</button><button id="stSave" class="primary">Save</button><button id="stCancel">Cancel</button></div></div>
+  <div class="stwrap">
+    <div>
+      <h3>Templates · click one to start</h3>
+      <div id="stTpls" class="tpls"></div>
+      <h3>Preview</h3>
+      <div id="stPrev" class="stprev"><div class="stbox"><span>Amazing grace! How sweet the sound</span><span>That saved a wretch like me!</span></div></div>
+    </div>
+    <div class="stctl">
+      <h3>Size</h3><div class="seg" id="stSize"></div>
+      <h3>Boldness</h3><div class="seg" id="stWeight"></div>
+      <h3>Font · on this computer</h3>
+      <input id="stFontSearch" placeholder="Search fonts" aria-label="Search fonts">
+      <div id="stFonts" class="fonts"></div>
+      <h3>Position</h3><div class="seg" id="stPos"></div>
+      <h3>Make it readable</h3><div class="seg" id="stEff"></div>
+      <h3>Color and case</h3><div class="btnrow" id="stColors"></div>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="appearDlg">
+  <div class="dlghead"><h2>Appearance</h2><button id="apDone" class="primary">Done</button></div>
+  <h3>Mode</h3><div class="seg" id="apMode"></div>
+  <p class="muted small">Dim is easier on the eyes in a dark sanctuary.</p>
+  <h3>Accent color</h3><div class="swatches" id="apColors"></div>
+  <label class="field inl">Your own color <input type="color" id="apCustom"></label>
+  <label class="check"><input type="checkbox" id="apBig"> Bigger buttons and text</label>
+  <label class="check"><input type="checkbox" id="apPhones"> Use the same color on phone remotes</label>
+  <p class="muted small">This changes how GH Show looks for the operator. What the congregation sees is set by backgrounds and the text style.</p>
+</dialog>
+
+<dialog id="logoDlg" class="wide">
+  <div class="dlghead"><h2>Logo</h2><button id="lgDone" class="primary">Done</button></div>
+  <div class="grid2">
+    <div>
+      <h3>Your logos · click one to use it</h3>
+      <div id="lgList" class="lglist"></div>
+      <div class="btnrow"><button id="lgAdd">+ Add a logo…</button></div>
+      <p class="muted small">Logos are kept in the Media tab in a folder called Logos. A short looping video works too.</p>
+    </div>
+    <div>
+      <h3>Projector preview</h3>
+      <div id="lgPrev" class="lgprev"></div>
+      <h3>Size</h3><div class="seg" id="lgSize"></div>
+      <h3>Behind the logo</h3><div class="swatches" id="lgBg"></div>
+      <label class="field">Stage screen shows<select id="lgStage"><option value="stage">Keep the stage view (clock, next song)</option><option value="logo">The same logo</option><option value="black">Black</option></select></label>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="keysDlg" class="wide">
+  <div class="dlghead"><h2>Keyboard shortcuts</h2><div class="btnrow"><button id="kReset">Reset to defaults</button><button id="kDone" class="primary">Done</button></div></div>
+  <p id="kMsg" class="note" hidden></p>
+  <div id="kGroups" class="kgroups"></div>
+  <p class="muted small">Click an action, then press the key, clicker button or foot pedal you want. Number keys 1–9 always jump to Verse 1–9. Shortcuts pause while you type in a box.</p>
 </dialog>
 
 <dialog id="recovery">

@@ -1,0 +1,12 @@
+/* Fonts that come with GH Show (SIL Open Font License), so the style templates look the same on any computer */
+@font-face{font-family:Inter;font-weight:400;src:url(inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:700;src:url(inter-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:900;src:url(inter-latin-900-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:500;src:url(montserrat-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:700;src:url(montserrat-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Montserrat;font-weight:900;src:url(montserrat-latin-900-normal.woff2) format('woff2')}
+@font-face{font-family:Merriweather;font-weight:400;src:url(merriweather-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Merriweather;font-weight:700;src:url(merriweather-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:Merriweather;font-weight:900;src:url(merriweather-latin-900-normal.woff2) format('woff2')}
+@font-face{font-family:"Space Grotesk";font-weight:400;src:url(space-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:"Space Grotesk";font-weight:700 900;src:url(space-grotesk-latin-700-normal.woff2) format('woff2')}

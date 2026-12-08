@@ -1,6 +1,6 @@
 // GH Show — main process: windows, screens, saving, and GH Song Book sync.
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -12,10 +12,11 @@ const fsExport = require('./src/freeshow-export');
 const AdmZip = require('adm-zip');
 const bible = require('./src/bible');
 const crypto = require('crypto');
+const { Media } = require('./src/media');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let store, config, library, operator = null;
+let store, config, library, media, operator = null;
 const outputs = { projector: null, stage: null };
 let lastShow = { projector: null, stage: null };
 let sessionTimer = null;
@@ -40,6 +41,15 @@ const DEFAULT_CONFIG = {
   onlineBibles: [],         // [{ id, abbr, name, lang }] chosen from API.Bible
   bibleMain: 'KJV',
   bibleSecond: 'ADB',
+  // how words look on the projector (Settings → Text style)
+  textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
+  bibleStyle: { tpl: 'Scripture', size: 'M', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
+  songStyles: {},           // songId -> style for "this song only"
+  favoriteFonts: ['Inter', 'Merriweather'],
+  theme: { mode: 'Dark', accent: '#ffb35c', big: false, phones: true },
+  logo: { id: 'seal', size: 'Centered', bg: '#000000', stage: 'stage', obs: 'none' },
+  keys: {},                 // action -> key, only the ones changed from the defaults
+  backupImages: true,
 };
 
 function backgroundsDir() {
@@ -156,7 +166,7 @@ function tellOperator(ch, data) { if (operator && !operator.isDestroyed()) opera
 async function runBackup(reason, label) {
   if (backupBusy) return config.lastBackup;
   backupBusy = true;
-  const snap = backup.snapshot({ version: app.getVersion(), library, config });
+  const snap = backup.snapshot({ version: app.getVersion(), library, config, extras: config.backupImages ? { images: media.imagesForBackup() } : {} });
   const result = { at: Date.now(), ok: true, summary: backup.summary(snap), where: [], message: '' };
   try {
     if (config.token) {
@@ -293,6 +303,7 @@ ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   fs.writeFileSync(path.join(store.backupDir, `before-restore-${stamp}.json`), JSON.stringify(now));
   library = { ...snap.library };
+  if (snap.extras && snap.extras.images) media.restoreImages(snap.extras.images);
   const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, lastBackup: config.lastBackup };
   config = { ...DEFAULT_CONFIG, ...snap.config, ...keep };
   store.write('library.json', library); saveConfig();
@@ -448,6 +459,24 @@ ipcMain.handle('bible-prepare', async (e, { refs, abbrs }) => {
   return { ok, missing };
 });
 
+/* ---------------- media ---------------- */
+
+const MEDIA_FILES = [{ name: 'Images and videos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'mp4', 'webm', 'mov', 'm4v', 'mkv'] }];
+ipcMain.handle('media-list', () => media.list());
+ipcMain.handle('media-add', async (e, { folder, wholeFolder }) => {
+  const r = await dialog.showOpenDialog(operator, wholeFolder
+    ? { title: 'Choose a folder of images or videos', properties: ['openDirectory'] }
+    : { title: 'Add images or videos', filters: MEDIA_FILES, properties: ['openFile', 'multiSelections'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  let files = r.filePaths, into = folder;
+  if (wholeFolder) { into = path.basename(r.filePaths[0]); files = fs.readdirSync(r.filePaths[0]).map((f) => path.join(r.filePaths[0], f)).filter((f) => fs.statSync(f).isFile()); }
+  return { added: media.addFiles(files, into), ...media.list() };
+});
+ipcMain.handle('media-drop', (e, { paths, folder }) => ({ added: media.addFiles(paths, folder), ...media.list() }));
+ipcMain.handle('media-folder', (e, { action, name, to }) => (action === 'add' ? media.addFolder(name) : action === 'rename' ? media.renameFolder(name, to) : media.deleteFolder(name)));
+ipcMain.handle('media-update', (e, { id, patch }) => media.update(id, patch));
+ipcMain.handle('media-remove', (e, { id }) => media.remove(id));
+
 ipcMain.handle('reload', () => { if (operator) operator.webContents.reload(); return true; });
 ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); return true; });
 
@@ -456,7 +485,12 @@ ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCac
 app.whenReady().then(() => {
   store = new Store(app.getPath('userData'));
   config = { ...DEFAULT_CONFIG, ...store.read('config.json', {}) };
+  for (const k of ['theme', 'logo']) config[k] = { ...DEFAULT_CONFIG[k], ...(config[k] || {}) };
   library = store.read('library.json', { songs: [], schedule: [], services: {}, syncedAt: 0 });
+  media = new Media(path.join(store.dir, 'media'), store, () => library, () => saveLibrary());
+  // let the text style editor list the fonts installed on this computer
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'local-fonts' || perm === 'clipboard-sanitized-write'));
+  session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'local-fonts' || perm === 'clipboard-sanitized-write');
   try { store.dailyBackup(); } catch (e) { /* first run */ }
 
   powerSaveBlocker.start('prevent-display-sleep');
