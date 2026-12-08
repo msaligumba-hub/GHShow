@@ -178,12 +178,23 @@ function tellOperator(ch, data) { if (operator && !operator.isDestroyed()) opera
 async function runBackup(reason, label) {
   if (backupBusy) return config.lastBackup;
   backupBusy = true;
-  const snap = backup.snapshot({ version: app.getVersion(), library, config, extras: config.backupImages ? { images: media.imagesForBackup() } : {} });
+  // Google Drive gets the songs and settings plus up to 8 MB of pictures (Google limits how much one request can carry);
+  // the backup folder gets up to 25 MB of pictures.
+  const snapOf = (maxImages) => backup.snapshot({ version: app.getVersion(), library, config, extras: config.backupImages && maxImages ? { images: media.imagesForBackup(maxImages) } : {} });
+  const snap = snapOf(25 * 1024 * 1024);
   const result = { at: Date.now(), ok: true, summary: backup.summary(snap), where: [], message: '' };
   try {
     if (config.token) {
-      try { const r = await backup.toDrive(config, snap, label); result.where.push('Google Drive'); result.driveName = r.name; }
-      catch (e) { result.ok = false; result.message = e.message; if (e.signin) { config.token = ''; } }
+      const driveTry = async (s) => { const r = await backup.toDrive(config, s, label); result.where.push('Google Drive'); result.driveName = r.name; };
+      try { await driveTry(snapOf(8 * 1024 * 1024)); }
+      catch (e) {
+        if (e.signin) { config.token = ''; result.ok = false; result.message = e.message; }
+        else {
+          // try once more with the songs and settings only, so the important part is safe
+          try { await driveTry(snapOf(0)); result.message = 'Pictures were left out of the Google Drive copy (' + e.message + ')'; }
+          catch (e2) { result.ok = false; result.message = e2.message; }
+        }
+      }
     } else if (reason === 'manual') { result.ok = false; result.message = 'Sign in to GH Song Book to back up to Google Drive.'; }
     if (config.backupDir) {
       try { backup.toFolder(config.backupDir, snap); result.where.push('your backup folder'); }

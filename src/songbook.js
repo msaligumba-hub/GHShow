@@ -8,9 +8,22 @@ async function call(url, opts) {
   let r;
   try { r = await fetch(url, { redirect: 'follow', ...opts }); }
   catch (e) { throw new Error("Can't reach GH Song Book. Check the internet connection."); }
-  const j = await r.json().catch(() => null);
-  if (!j) throw new Error('GH Song Book sent an unexpected reply.');
+  const text = await r.text().catch(() => '');
+  let j = null; try { j = JSON.parse(text); } catch (e) { /* not JSON: Google sent a page instead */ }
+  if (!j) throw new Error(explain(r.status, text));
   return j;
+}
+
+// Google answers with a web page instead of data when the Apps Script failed; say what it means
+function explain(status, text) {
+  const t = String(text || '');
+  const plain = t.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  if (/authori[sz]|permission/i.test(plain)) return 'GH Song Book needs permission to use Google Drive. In Apps Script, choose authorizeDrive at the top and click Run once, then Deploy → New version.';
+  if (/too large|exceeded|limit/i.test(plain)) return 'The backup was too large for Google. Try again; pictures will be left out.';
+  if (status === 413) return 'The backup was too large for Google.';
+  if (/sign in|accounts\.google/i.test(plain)) return 'The GH Song Book web app is not shared with "Anyone". Check its deployment settings.';
+  const m = plain.match(/(?:Error|Exception)[:\s][^.]{0,160}/i);
+  return 'GH Song Book sent an unexpected reply' + (m ? ': ' + m[0].trim() : status && status !== 200 ? ` (error ${status}).` : '.');
 }
 
 async function signIn(url, name, pin) {
