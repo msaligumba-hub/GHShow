@@ -41,7 +41,16 @@ Shortcuts pause while you type in a box.
 `%APPDATA%\GH Show` holds the songs, set lists and settings, plus a dated copy each day for 30 days.
 If GH Show closes unexpectedly it offers to pick up where you left off; the projector shows the logo meanwhile.
 
-## Built so far (step 1 of 7)
+## Google Drive backups
+
+GH Show backs up its songs, slides and settings to a **GH Show Backups** folder in the Google Drive that runs GH Song Book —
+a few minutes after changes and once a day, keeping the last 30. ⚙ **Settings → Backups → Backup and restore** shows them and restores any of them.
+
+This needs GH Song Book's Apps Script to be up to date (it gained `showBackup` in December 2026):
+open the Apps Script project, replace **Code.gs** with the one from the [GHSongBook repository](https://github.com/msaligumba-hub/GHSongBook/blob/main/Code.gs),
+then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**, and allow Google Drive access when asked.
+
+## Built so far
 
 Operator window · projector · stage screen with chords in the service key · GH Song Book sync · built-in backgrounds · shortcuts · practice mode · crash recovery · daily local backups.
 

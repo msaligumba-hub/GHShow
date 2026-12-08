@@ -250,6 +250,7 @@ function drawSettings() {
   $('sbName').textContent = cfg.me ? `${cfg.me.name} (${cfg.me.role})` : '';
   $('asWindows').checked = !!cfg.outputsAsWindows;
   $('stopShows').value = cfg.stopShows || 'logo';
+  drawBackupStatus();
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
     <select data-screen="${d.id}" aria-label="Use ${esc(d.label)} for">
       <option value="none"${d.role === 'none' || d.role === 'operator' ? ' selected' : ''}>${d.primary ? 'Operator (this window)' : 'Not used'}</option>
@@ -282,6 +283,57 @@ async function sync(quiet) {
     if (!quiet) toast(msg);
   } finally { $('btnSync').disabled = false; drawChips(); }
 }
+
+/* ---------------- backups ---------------- */
+
+const errText = (e) => String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+function drawBackupStatus() {
+  const b = cfg.lastBackup;
+  const line = !b ? 'Not backed up yet.' : b.ok ? `Backed up ${ago(b.at)} to ${b.where.join(' and ')} · ${b.summary}` : `Last backup had a problem: ${b.message}`;
+  $('bkLine').textContent = line;
+  const ban = $('bkBanner');
+  ban.className = 'banner ' + (!b ? '' : b.ok ? 'ok' : 'bad');
+  ban.querySelector('.tick').textContent = !b ? '…' : b.ok ? '✓' : '!';
+  $('bkTitle').textContent = !b ? 'Not backed up yet' : b.ok ? `Backed up to ${b.where.join(' and ')}` : 'Backup had a problem';
+  $('bkSub').textContent = !b ? 'Press Back up now to make the first copy.' : b.ok ? `${new Date(b.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${b.summary}` : b.message;
+  $('bkAuto').checked = cfg.backupAuto !== false;
+  $('bkKeep').value = String(cfg.backupKeep || 30);
+  $('bkDir').textContent = cfg.backupDir || 'No folder chosen';
+}
+async function loadBackups() {
+  const ul = $('bkList');
+  if (!cfg.signedIn) { ul.innerHTML = '<li class="muted">Sign in to GH Song Book (⚙ Settings) to see backups in Google Drive.</li>'; return; }
+  ul.innerHTML = '<li class="muted">Loading…</li>';
+  try {
+    const r = await window.gh.invoke('backup-list');
+    $('bkDrive').hidden = !r.folderUrl; $('bkDrive').dataset.url = r.folderUrl || '';
+    ul.innerHTML = r.backups.length ? r.backups.map((b) => `<li><div><b>${esc(new Date(b.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</b><small>${esc(b.name.replace(/^GH Show [\d-]+ [\d-]+( - )?/, '').replace(/\.json$/, '') || 'Backup')} · ${Math.max(1, Math.round(b.size / 1024))} KB</small></div><button data-restore="${esc(b.id)}">Restore</button></li>`).join('') : '<li class="muted">No backups in Google Drive yet.</li>';
+  } catch (e) { ul.innerHTML = `<li class="muted">${esc(errText(e))}</li>`; }
+}
+async function restore(arg) {
+  if (!confirm('Replace the songs, slides and settings on this computer with this backup?\n\nA copy of what is here now is saved first, so this can be undone.')) return;
+  try {
+    const r = await window.gh.invoke('backup-restore', arg);
+    if (!r) return;
+    alert(`Restored: ${r.restored}.\nGH Show will now reload.`);
+    window.gh.invoke('reload');
+  } catch (e) { alert(errText(e)); }
+}
+$('btnBackupOpen').onclick = () => { $('settings').close(); drawBackupStatus(); $('backupDlg').showModal(); loadBackups(); };
+$('bkDone').onclick = () => $('backupDlg').close();
+$('bkNow').onclick = async () => {
+  $('bkNow').disabled = true; $('bkNow').textContent = 'Backing up…';
+  try { cfg.lastBackup = await window.gh.invoke('backup-now'); drawBackupStatus(); loadBackups(); }
+  catch (e) { toast(errText(e)); }
+  finally { $('bkNow').disabled = false; $('bkNow').textContent = 'Back up now'; }
+};
+$('bkAuto').onchange = async () => { cfg = await window.gh.invoke('set-config', { backupAuto: $('bkAuto').checked }); };
+$('bkKeep').onchange = async () => { cfg = await window.gh.invoke('set-config', { backupKeep: +$('bkKeep').value }); };
+$('bkPick').onclick = async () => { cfg = await window.gh.invoke('backup-pick-folder'); drawBackupStatus(); };
+$('bkDrive').onclick = () => window.gh.invoke('backup-open-drive', $('bkDrive').dataset.url);
+$('bkFile').onclick = () => restore({ fromFile: true });
+$('bkList').addEventListener('click', (e) => { const b = e.target.closest('[data-restore]'); if (b) restore({ id: b.dataset.restore }); });
+window.gh.on('backup-status', (r) => { cfg.lastBackup = r; drawBackupStatus(); if (!r.ok && r.message) toast('Backup: ' + r.message); });
 
 /* ---------------- events ---------------- */
 

@@ -108,10 +108,37 @@
       <select id="stopShows"><option value="logo">The logo</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
   </section>
   <section>
+    <h3>Backups</h3>
+    <p id="bkLine" class="muted">—</p>
+    <div class="btnrow"><button id="btnBackupOpen">Backup and restore…</button></div>
+  </section>
+  <section>
     <h3>This computer</h3>
     <p class="muted">Songs, set lists and settings are saved on this computer, with a dated copy kept each day for 30 days.</p>
     <div class="btnrow"><button id="btnData">Open the data folder</button><span class="muted small" id="ver"></span></div>
   </section>
+</dialog>
+
+<dialog id="backupDlg" class="wide">
+  <div class="dlghead"><h2>Backup and restore</h2><button id="bkDone" class="primary">Done</button></div>
+  <div id="bkBanner" class="banner"><span class="tick">✓</span><div><b id="bkTitle">Not backed up yet</b><small id="bkSub"></small></div><button id="bkNow" class="primary">Back up now</button></div>
+  <div class="grid2">
+    <div>
+      <h3>Google Drive</h3>
+      <label class="check"><input type="checkbox" id="bkAuto"> Back up automatically a few minutes after changes, and every day</label>
+      <label class="field">Keep<select id="bkKeep"><option value="10">Last 10 backups</option><option value="30">Last 30 backups</option><option value="100">Last 100 backups</option></select></label>
+      <p class="muted small">Backups go to a <b>GH Show Backups</b> folder in the Google Drive that runs GH Song Book. <button id="bkDrive" class="link" hidden>Open the folder</button></p>
+      <h3>Also save a copy here</h3>
+      <div class="btnrow"><span id="bkDir" class="muted small">No folder chosen</span><button id="bkPick">Choose folder…</button></div>
+      <p class="muted small">For example a USB drive. A dated copy is saved there with every backup.</p>
+      <div class="note">New computer, or this one broke? Install GH Show, sign in to GH Song Book, then restore the newest backup here.<div class="btnrow"><button id="bkFile">Restore from a file…</button></div></div>
+    </div>
+    <div>
+      <h3>Backups in Google Drive</h3>
+      <ul id="bkList" class="bklist"><li class="muted">Loading…</li></ul>
+      <p class="muted small">Restoring first saves a copy of what is on this computer now, so it can be undone.</p>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="recovery">

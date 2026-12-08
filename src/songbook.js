@@ -33,7 +33,19 @@ async function fetchAll(url, token) {
     songs: (j.songs || []).map((s) => ({ id: String(s.id), title: String(s.title || ''), artist: String(s.artist || ''), key: String(s.key || ''), text: String(s.text || '') })),
     schedule: j.schedule || [],
     setlist: j.setlist || [],
+    firebase: j.firebase || null,
   };
 }
 
-module.exports = { DEFAULT_URL, signIn, fetchAll };
+// any signed-in action (backups, saving songs)
+async function post(url, token, body) {
+  const j = await call(url || DEFAULT_URL, { method: 'POST', body: JSON.stringify({ ...body, token }) });
+  if (!j.ok) {
+    const e = new Error(j.error === 'signin' ? 'Please sign in to GH Song Book again.' : j.error === 'unknown action' ? 'GH Song Book needs its Apps Script updated for this. See the GH Show README.' : j.error || 'Request failed.');
+    e.signin = j.error === 'signin';
+    throw e;
+  }
+  return j;
+}
+
+module.exports = { DEFAULT_URL, signIn, fetchAll, post };

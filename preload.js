@@ -2,8 +2,8 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const INVOKE = ['init', 'set-config', 'save-library', 'signin', 'signout', 'sync', 'displays', 'identify', 'open-data-folder', 'clean-exit'];
-const LISTEN = ['show', 'displays'];
+const INVOKE = ['init', 'set-config', 'save-library', 'signin', 'signout', 'sync', 'displays', 'identify', 'open-data-folder', 'clean-exit', 'reload', 'backup-now', 'backup-list', 'backup-pick-folder', 'backup-open-drive', 'backup-restore'];
+const LISTEN = ['show', 'displays', 'backup-status'];
 
 contextBridge.exposeInMainWorld('gh', {
   invoke: (ch, data) => { if (!INVOKE.includes(ch)) throw new Error('blocked: ' + ch); return ipcRenderer.invoke(ch, data); },

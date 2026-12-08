@@ -6,6 +6,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 const { Store } = require('./src/store');
 const songbook = require('./src/songbook');
+const backup = require('./src/backup');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -26,6 +27,10 @@ const DEFAULT_CONFIG = {
   textSize: 'Large',
   transition: 'Fade',
   stopShows: 'logo',       // logo | background | black
+  backupAuto: true,         // copy to Google Drive a few minutes after changes, and at least daily
+  backupKeep: 30,
+  backupDir: '',            // optional second copy, e.g. a USB drive
+  lastBackup: null,         // { at, ok, message }
 };
 
 function backgroundsDir() {
@@ -128,7 +133,37 @@ function createOperator() {
 /* ---------------- saving ---------------- */
 
 function saveConfig() { store.write('config.json', config); }
-function saveLibrary() { store.write('library.json', library); }
+function saveLibrary() { store.write('library.json', library); scheduleBackup(); }
+
+/* ---------------- backups ---------------- */
+
+let backupTimer = null, backupBusy = false;
+function scheduleBackup() {
+  if (!config.backupAuto) return;
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(() => runBackup('auto').catch(() => {}), 3 * 60 * 1000);
+}
+function tellOperator(ch, data) { if (operator && !operator.isDestroyed()) operator.webContents.send(ch, data); }
+async function runBackup(reason, label) {
+  if (backupBusy) return config.lastBackup;
+  backupBusy = true;
+  const snap = backup.snapshot({ version: app.getVersion(), library, config });
+  const result = { at: Date.now(), ok: true, summary: backup.summary(snap), where: [], message: '' };
+  try {
+    if (config.token) {
+      try { const r = await backup.toDrive(config, snap, label); result.where.push('Google Drive'); result.driveName = r.name; }
+      catch (e) { result.ok = false; result.message = e.message; if (e.signin) { config.token = ''; } }
+    } else if (reason === 'manual') { result.ok = false; result.message = 'Sign in to GH Song Book to back up to Google Drive.'; }
+    if (config.backupDir) {
+      try { backup.toFolder(config.backupDir, snap); result.where.push('your backup folder'); }
+      catch (e) { result.ok = false; result.message = (result.message ? result.message + ' ' : '') + "Couldn't save to the backup folder: " + e.message; }
+    }
+    if (!result.where.length && !result.message) result.message = 'Nothing to back up to yet.';
+    if (result.where.length || reason === 'manual') { config.lastBackup = result; saveConfig(); }
+    tellOperator('backup-status', result);
+    return result;
+  } finally { backupBusy = false; }
+}
 function saveSession(extra) {
   clearTimeout(sessionTimer);
   sessionTimer = setTimeout(() => {
@@ -199,8 +234,13 @@ ipcMain.handle('sync', async () => {
   if (!config.token) throw new Error('Sign in to GH Song Book first.');
   try {
     const r = await songbook.fetchAll(config.songbookUrl, config.token);
+    // never let an empty reply wipe the songs on this computer
+    if (!r.songs.length && (library.songs || []).length > 3) throw new Error('GH Song Book sent back no songs, so the songs on this computer were kept. Check the Songs sheet.');
+    const changed = JSON.stringify([library.songs, library.schedule]) !== JSON.stringify([r.songs, r.schedule]);
     library = { ...library, songs: r.songs, schedule: r.schedule, songbookSetlist: r.setlist, syncedAt: Date.now() };
-    saveLibrary();
+    if (r.firebase) config.firebase = r.firebase;
+    store.write('library.json', library);
+    if (changed) scheduleBackup();
     try { store.dailyBackup(); } catch (err) { /* not fatal */ }
     return library;
   } catch (err) {
@@ -222,6 +262,34 @@ ipcMain.handle('identify', () => {
 });
 
 ipcMain.handle('open-data-folder', () => shell.openPath(store.dir));
+
+ipcMain.handle('backup-now', () => runBackup('manual'));
+ipcMain.handle('backup-list', () => backup.listDrive(config));
+ipcMain.handle('backup-pick-folder', async () => {
+  const r = await dialog.showOpenDialog(operator, { title: 'Choose a folder for backup copies (for example a USB drive)', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return publicConfig();
+  config.backupDir = r.filePaths[0]; saveConfig();
+  return publicConfig();
+});
+ipcMain.handle('backup-open-drive', (e, url) => { if (/^https:\/\/drive\.google\.com\//.test(String(url))) shell.openExternal(url); return true; });
+ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
+  let snap;
+  if (fromFile) {
+    const r = await dialog.showOpenDialog(operator, { title: 'Restore GH Show from a backup file', filters: [{ name: 'GH Show backup', extensions: ['json'] }], properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    snap = backup.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+  } else snap = await backup.fromDrive(config, id);
+  // keep a copy of what is here now, so a restore can be undone
+  const now = backup.snapshot({ version: app.getVersion(), library, config });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  fs.writeFileSync(path.join(store.backupDir, `before-restore-${stamp}.json`), JSON.stringify(now));
+  library = { ...snap.library };
+  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, lastBackup: config.lastBackup };
+  config = { ...DEFAULT_CONFIG, ...snap.config, ...keep };
+  store.write('library.json', library); saveConfig();
+  return { restored: backup.summary(snap), at: snap.at };
+});
+ipcMain.handle('reload', () => { if (operator) operator.webContents.reload(); return true; });
 ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); return true; });
 
 /* ---------------- start ---------------- */
@@ -236,6 +304,10 @@ app.whenReady().then(() => {
   createOperator();
   placeOutputs();
 
+  // a daily copy even when nothing was changed
+  setTimeout(() => { const lb = config.lastBackup; if (config.backupAuto && (!lb || !lb.ok || Date.now() - lb.at > 20 * 3600 * 1000)) runBackup('daily').catch(() => {}); }, 60 * 1000);
+  setInterval(() => { const lb = config.lastBackup; if (config.backupAuto && lb && Date.now() - lb.at > 24 * 3600 * 1000) runBackup('daily').catch(() => {}); }, 3600 * 1000);
+
   screen.on('display-added', placeOutputs);
   screen.on('display-removed', placeOutputs);
   screen.on('display-metrics-changed', () => { if (operator) operator.webContents.send('displays', describeDisplays()); });
@@ -249,23 +321,13 @@ app.on('before-quit', () => {
 
 app.on('window-all-closed', () => app.quit());
 
-// Developer self-test: GHSHOW_SMOKE=<folder> takes screenshots of every window and quits.
-if (process.env.GHSHOW_SMOKE) {
+// Developer self-test: GHSHOW_SMOKE=<folder for screenshots> GHSHOW_SMOKE_SCRIPT=<script> runs a scripted check and quits.
+if (process.env.GHSHOW_SMOKE && process.env.GHSHOW_SMOKE_SCRIPT) {
   app.whenReady().then(() => setTimeout(async () => {
-    const out = process.env.GHSHOW_SMOKE;
-    const snap = async (w, name) => { if (w && !w.isDestroyed()) fs.writeFileSync(path.join(out, name + '.png'), (await w.webContents.capturePage()).toPNG()); };
-    const key = (k, mods = []) => { operator.webContents.sendInputEvent({ type: 'keyDown', keyCode: k, modifiers: mods }); operator.webContents.sendInputEvent({ type: 'char', keyCode: k, modifiers: mods }); operator.webContents.sendInputEvent({ type: 'keyUp', keyCode: k, modifiers: mods }); };
-    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    operator.removeAllListeners('close');
-    await snap(operator, '1-operator-start');
-    await operator.webContents.executeJavaScript("document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.activeElement&&document.activeElement.blur();");
-    key('Space'); await wait(1500);
-    await snap(operator, '2-operator-live'); await snap(outputs.projector, '2-projector'); await snap(outputs.stage, '2-stage');
-    key('C'); await wait(1200);
-    await snap(operator, '3-operator-chorus'); await snap(outputs.projector, '3-projector-chorus'); await snap(outputs.stage, '3-stage-chorus');
-    key('L'); await wait(1000); await snap(outputs.projector, '4-projector-logo');
-    key('L'); await wait(600); key('Escape', ['shift']); await wait(1200); await snap(operator, '5-operator-stopped'); await snap(outputs.projector, '5-projector-stopped'); await snap(outputs.stage, '5-stage-stopped');
-    key('Space'); await wait(800); await snap(outputs.projector, '6-projector-space-after-stop');
+    try {
+      operator.removeAllListeners('close');
+      await require(path.resolve(process.env.GHSHOW_SMOKE_SCRIPT))({ app, operator, outputs, out: process.env.GHSHOW_SMOKE, runBackup: (r) => runBackup(r) });
+    } catch (e) { console.error('SMOKE FAILED', e); }
     app.exit(0);
   }, 3500));
 }

@@ -107,3 +107,17 @@ dialog section{padding:14px 0;border-top:1px solid var(--line2)}
 .screen b{flex:1}
 #recovery{width:min(560px,92vw)}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#262b35;border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:99;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+
+dialog.wide{width:min(1040px,94vw)}
+.banner{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;background:#1a1e25;border:1px solid var(--line);margin:6px 0 14px}
+.banner.ok{background:#12261d;border-color:#1f4a35}.banner.bad{background:#2a1515;border-color:#6b3a3a}
+.banner .tick{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#262b35;font-weight:700;flex:none}
+.banner.ok .tick{background:#4ade80;color:#0b1a12}.banner.bad .tick{background:#e5484d;color:#fff}
+.banner div{flex:1;display:flex;flex-direction:column;gap:2px}.banner small{color:var(--mute)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.grid2 h3{margin-top:10px}
+.grid2 .field,.grid2 .check{margin:8px 0}
+.note{margin-top:14px;padding:12px;border-radius:12px;border:1px dashed var(--line);color:var(--mute);font-size:13px;display:flex;flex-direction:column;gap:8px}
+.bklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+.bklist li{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 10px;border-radius:10px;background:var(--card)}
+.bklist li div{flex:1;min-width:0;display:flex;flex-direction:column}.bklist li small{color:var(--mute)}
