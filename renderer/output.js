@@ -133,7 +133,7 @@ function showProjector(p) {
     next.replaceChildren(...(text ? p.lines || [] : []).map((l) => { const s = document.createElement('span'); s.textContent = l; return s; }));
     applyStyle(next, p.style);
     [cur, next].forEach((x) => x.classList.toggle('cut', cut));
-    if (text) { fit(next, p.style ? (STYLE_SIZE[p.style.size] || 9) * (p.style.scale || 1) : SIZE[p.textSize] || 9); next.classList.add('on'); }
+    if (text) { fit(next, p.style ? (p.style.px ? p.style.px / 10.8 : (STYLE_SIZE[p.style.size] || 9) * (p.style.scale || 1)) : SIZE[p.textSize] || 9); next.classList.add('on'); }
     cur.classList.remove('on');
     front = next.id;
   }

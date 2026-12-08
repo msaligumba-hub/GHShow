@@ -22,7 +22,6 @@
   <div id="practiceBar" class="practice" hidden><i></i>Practice mode · the projector and stage are not changing</div>
   <div class="actions">
     <button id="btnPractice" title="Ctrl+P">Practice</button>
-    <button id="btnStop" title="Shift+Esc">■ Stop presenting</button>
     <button id="btnQuick" title="M">📣 Quick message</button>
     <button id="btnLogo" title="L">Logo</button>
     <button id="btnClear" title="Esc">Clear text</button>
@@ -155,7 +154,7 @@
   </section>
   <section>
     <h3>Presenting</h3>
-    <label class="field">When you press Stop presenting, the projector shows
+    <label class="field">When you press Shift+Esc (stop presenting), the projector shows
       <select id="stopShows"><option value="logo">The logo</option><option value="media">A picture or video from Media</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
     <div id="stopPickRow" class="stoppick" hidden>
       <span class="th" id="stopThumb"></span><div><b id="stopName">Nothing chosen yet</b><br><button id="stopChoose">Choose…</button></div>
@@ -301,7 +300,7 @@
     </div>
     <div class="stctl">
       <h3>Size</h3><div class="seg" id="stSize"></div>
-      <label class="field inl">Fine size <input type="range" id="stScale" min="60" max="160" step="5"> <span id="stScaleV" class="muted small"></span></label>
+      <label class="field inl">Or type a size <input type="number" id="stPx" min="20" max="300" step="1" style="width:90px"> <span class="muted small">L is 97 · XL is 119 · on a 1080p screen</span></label>
       <h3>Boldness</h3><div class="seg" id="stWeight"></div>
       <h3>Font · on this computer</h3>
       <input id="stFontSearch" placeholder="Search fonts" aria-label="Search fonts">

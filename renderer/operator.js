@@ -213,7 +213,6 @@ function syncModeButtons() {
   $('btnBlack').classList.toggle('on', mode === 'black');
   $('btnLogo').classList.toggle('on', mode === 'logo');
   $('btnClear').classList.toggle('on', mode === 'clear');
-  $('btnStop').classList.toggle('on', stopped);
 }
 // end of worship: words fade out, nothing is live, Space won't start the next song by accident
 function stopItem() {
@@ -758,7 +757,7 @@ async function loadFonts() {
 }
 function cssStyle(st, scale) {
   const shadow = st.eff === 'Shadow' ? 'text-shadow:0 2px 6px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.45);' : st.eff === 'Outline' ? '-webkit-text-stroke:1px rgba(0,0,0,.9);paint-order:stroke fill;' : '';
-  return `font-family:"${st.font}",sans-serif;font-weight:${WEIGHT[st.weight] || 700};color:${st.color};font-size:${({ S: 14, M: 18, L: 22, XL: 28 }[st.size] || 22) * (scale || 1)}px;${st.caps ? 'text-transform:uppercase;' : ''}${shadow}line-height:1.2`;
+  return `font-family:"${st.font}",sans-serif;font-weight:${WEIGHT[st.weight] || 700};color:${st.color};font-size:${(st.px ? st.px * 0.227 : ({ S: 14, M: 18, L: 22, XL: 28 }[st.size] || 22)) * (scale || 1)}px;${st.caps ? 'text-transform:uppercase;' : ''}${shadow}line-height:1.2`;
 }
 function drawStyle() {
   const st = stDraft;
@@ -767,7 +766,7 @@ function drawStyle() {
   seg('stSize', ['S', 'M', 'L', 'XL'], 'size'); seg('stWeight', ['Regular', 'Bold', 'Extra'], 'weight'); seg('stPos', ['Top', 'Center', 'Lower', 'Left', 'Custom'], 'pos'); seg('stEff', ['None', 'Shadow', 'Outline'], 'eff');
   if (!st.align) st.align = st.pos === 'Left' ? 'Left' : 'Center';
   seg('stAlign', ['Left', 'Center', 'Right'], 'align');
-  $('stScale').value = Math.round((st.scale || 1) * 100); $('stScaleV').textContent = Math.round((st.scale || 1) * 100) + '%';
+  if (document.activeElement !== $('stPx')) $('stPx').value = effPx(st);
   const mine = cfg.myTemplates || [];
   $('stMine').innerHTML = mine.length ? mine.map((t) => `<button class="tpl${st.tpl === t.name ? ' on' : ''}" data-mytpl="${esc(t.name)}"><span class="tt"${t.style.bg ? ' style="background:#24324f"' : ''}><span style="${cssStyle(t.style, 0.8)}">${t.style.caps ? 'GRACE' : 'Grace'}</span></span><span class="n">${esc(t.name)}</span><small>${songsUsing(t.name)} song${songsUsing(t.name) === 1 ? '' : 's'}</small><span class="del" data-deltpl="${esc(t.name)}" role="button" title="Delete this template">✕</span></button>`).join('') : '<p class="muted small">None yet. Change the look, then click "Save as my template…". You can use it on any song.</p>';
   if (stBase && !isMyTpl(stBase)) stBase = null;
@@ -825,11 +824,16 @@ $('stTpls').onclick = (e) => { const b = e.target.closest('[data-tpl]'); if (!b)
 for (const id of ['stSize', 'stWeight', 'stPos', 'stEff', 'stAlign']) $(id).onclick = (e) => {
   const b = e.target.closest('[data-k]'); if (!b) return;
   stDraft[b.dataset.k] = b.dataset.v; stDraft.tpl = 'Custom';
+  if (b.dataset.k === 'size') { delete stDraft.px; delete stDraft.scale; }
   if (b.dataset.k === 'pos' && b.dataset.v === 'Custom' && !stDraft.box) stDraft.box = { ...PRESET_BOX.Center };
   if (b.dataset.k === 'pos' && b.dataset.v !== 'Custom') stDraft.align = b.dataset.v === 'Left' ? 'Left' : 'Center';
   drawStyle();
 };
-$('stScale').oninput = () => { stDraft.scale = +$('stScale').value / 100; stDraft.tpl = 'Custom'; drawStyle(); };
+// a typed size (pixels on a 1080p screen); the S/M/L/XL buttons clear it
+const PRESET_PX = { S: 65, M: 81, L: 97, XL: 119 };
+const effPx = (st) => Math.round(st.px || (PRESET_PX[st.size] || 97) * (st.scale || 1));
+$('stPx').oninput = () => { const v = Math.round(+$('stPx').value); if (!(v >= 20 && v <= 300)) return; stDraft.px = v; delete stDraft.scale; stDraft.size = 'Custom'; stDraft.tpl = 'Custom'; drawStyle(); };
+$('stPx').onchange = () => { $('stPx').blur(); drawStyle(); };
 $('stBg').onchange = () => { if ($('stBg').checked) stDraft.bg = cfg.background ? { ...cfg.background } : null; else delete stDraft.bg; drawStyle(); };
 $('stMine').onclick = async (e) => {
   const d = e.target.closest('[data-deltpl]');
@@ -1343,7 +1347,6 @@ $('btnBlack').onclick = () => setMode('black');
 $('btnLogo').onclick = () => setMode('logo');
 $('btnClear').onclick = () => setMode('clear');
 $('btnPractice').onclick = () => setPractice(!practice);
-$('btnStop').onclick = stopPresenting;
 // turn a screen off (GH Show lets go of it, so Windows can use it) or back on
 async function setScreenOn(role, on) {
   const off = { projector: false, stage: false, ...(cfg.outputsOff || {}) }; off[role] = !on;
