@@ -1,0 +1,53 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>GH Show video</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  #err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ffb35c;font:600 max(13px,3vh) Inter,"Segoe UI",sans-serif;text-align:center;padding:4vh}
+</style></head>
+<body><div id="fb-root"></div><div id="wrap"></div><div id="err"></div>
+<script>
+// Plays one public Facebook video. The GH Show window around it sends play, pause, restart and fade.
+var q = new URLSearchParams(location.search), player = null, want = q.get('state') || 'play';
+var loop = q.get('loop') === '1', mute = q.get('mute') === '1', preview = q.get('preview') === '1';
+function tell(m) { try { parent.postMessage(Object.assign({ ghyt: true }, m), '*'); } catch (e) {} }
+function fail(why) { var d = document.getElementById('err'); d.textContent = why; d.style.display = 'flex'; tell({ error: why }); }
+
+// size the video to fill the screen at 16:9 (Facebook sizes its player by width)
+var w = Math.min(innerWidth, Math.round(innerHeight * 16 / 9));
+var v = document.createElement('div');
+v.className = 'fb-video';
+v.setAttribute('data-href', q.get('href') || '');
+v.setAttribute('data-width', String(w));
+v.setAttribute('data-autoplay', preview ? 'false' : 'true');
+v.setAttribute('data-allowfullscreen', 'false');
+v.setAttribute('data-show-text', 'false');
+v.setAttribute('data-show-captions', 'false');
+v.setAttribute('data-lazy', 'false');
+document.getElementById('wrap').appendChild(v);
+
+window.fbAsyncInit = function () {
+  FB.init({ xfbml: true, version: 'v19.0' });
+  FB.Event.subscribe('xfbml.ready', function (msg) {
+    if (msg.type !== 'video') return;
+    player = msg.instance;
+    if (mute || preview) player.mute(); else { player.unmute(); player.setVolume(1); }
+    if (!preview) { if (want === 'pause') player.pause(); else player.play(); }
+    player.subscribe('finishedPlaying', function () { if (loop) { player.seek(0); player.play(); } else tell({ ended: true }); });
+    player.subscribe('error', function () { fail('Facebook could not play this video. It must be a Public video.'); });
+    tell({ ready: true });
+  });
+};
+window.addEventListener('message', function (e) {
+  var m = e.data || {};
+  if (!player) { if (m.cmd) want = m.cmd === 'pause' ? 'pause' : 'play'; return; }
+  if (m.cmd === 'play') player.play();
+  if (m.cmd === 'pause') player.pause();
+  if (m.cmd === 'restart') { player.seek(0); player.play(); }
+  if (m.cmd === 'fade') { var vol = 1, t = setInterval(function () { vol -= 0.08; if (vol <= 0) { clearInterval(t); player.pause(); } else player.setVolume(vol); }, 50); }
+});
+var s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.src = 'https://connect.facebook.net/en_US/sdk.js';
+s.onerror = function () { fail("Can't reach Facebook. Check the internet connection."); };
+document.head.appendChild(s);
+setTimeout(function () { if (!player) fail('This Facebook video did not load. Check that it is Public, and that the link is to the video itself.'); }, 15000);
+</script></body></html>

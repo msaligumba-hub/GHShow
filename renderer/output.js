@@ -50,13 +50,14 @@ function showMedia(m) {
   if (key !== mediaKey) {
     mediaKey = key;
     clearInterval(fadeT);
-    const yt = m.type === 'youtube';
+    const yt = m.type === 'youtube' || m.type === 'facebook';
     const el = document.createElement(yt ? 'iframe' : m.type === 'video' ? 'video' : 'img');
     if (yt) {
       // GH Show's own web server hosts the player page, so YouTube sees a normal web address
       const web = new URLSearchParams(location.search).get('web') === '1';
       const base = location.protocol === 'file:' ? `http://127.0.0.1:${m.port || 5050}` : '';
-      el.src = `${base}/app/web/yt.html?v=${encodeURIComponent(m.ytId)}&start=${m.ytStart || 0}&loop=${m.loop ? 1 : 0}&state=${m.state}&mute=${web || role === 'stage' ? 1 : 0}`;
+      const page = m.type === 'facebook' ? `fb.html?href=${encodeURIComponent(m.href)}` : `yt.html?v=${encodeURIComponent(m.ytId)}&start=${m.ytStart || 0}`;
+      el.src = `${base}/app/web/${page}&loop=${m.loop ? 1 : 0}&state=${m.state}&mute=${web || role === 'stage' ? 1 : 0}`;
       el.allow = 'autoplay; encrypted-media'; el.setAttribute('frameborder', '0');
     } else el.src = m.url;
     if (m.type === 'video') { el.loop = !!m.loop; el.playsInline = true; el.preload = 'auto'; el.volume = 1; }

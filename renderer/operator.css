@@ -250,3 +250,5 @@ html.light .sbcard{background:#eaf1ff;border-color:#c6d6f5}html.light .sbcard sm
 .bbnums button.in{background:#3a2a14;border-color:var(--accent)}
 .bbwhole{width:100%;margin-bottom:6px}
 .mtile .k.yt{background:#e5484d;color:#fff}
+.mtile .k.fb{background:#1877f2;color:#fff}
+.fbth{display:flex;align-items:center;justify-content:center;width:100%;height:100%;background:#1877f2;color:#fff;font:800 34px/1 Arial,sans-serif}

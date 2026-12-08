@@ -509,14 +509,36 @@ ipcMain.handle('media-add', async (e, { folder, wholeFolder }) => {
 ipcMain.handle('media-drop', (e, { paths, folder }) => ({ added: media.addFiles(paths, folder), ...media.list() }));
 ipcMain.handle('media-folder', (e, { action, name, to }) => (action === 'add' ? media.addFolder(name) : action === 'rename' ? media.renameFolder(name, to) : media.deleteFolder(name)));
 ipcMain.handle('media-update', (e, { id, patch }) => media.update(id, patch));
-ipcMain.handle('media-youtube', async (e, { link, folder }) => {
+ipcMain.handle('media-youtube', async (e, { link, folder, name }) => {
+  const fb = await parseFacebook(link);
+  if (fb) return media.addOnline({ type: 'facebook', href: fb, name: name || 'Facebook video', folder });
   const v = parseYouTube(link);
-  if (!v) throw new Error('That is not a YouTube link. Copy it from the Share button on YouTube.');
+  if (!v) throw new Error('That is not a YouTube or Facebook video link. Copy it from the Share button.');
   let title = '';
   try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v.id)); if (r.ok) title = (await r.json()).title || ''; else if (r.status === 401 || r.status === 403) throw new Error('This video does not allow playing outside YouTube (the owner turned off embedding).'); }
   catch (err) { if (/embedding/.test(err.message)) throw err; }
-  return media.addYouTube({ ytId: v.id, start: v.start, name: title || 'YouTube video', folder });
+  return media.addOnline({ type: 'youtube', ytId: v.id, start: v.start, name: name || title || 'YouTube video', folder });
 });
+// Facebook: a public video, reel or live link. Short share links (fb.watch, /share/v/) are opened once to find the real address.
+async function parseFacebook(link) {
+  let t = String(link || '').trim();
+  if (!/^https?:\/\/([\w-]+\.)?(facebook\.com|fb\.watch|fb\.com)\//i.test(t)) return null;
+  t = t.replace(/^http:/i, 'https:').replace(/\/\/(m|mbasic|web)\.facebook\.com/i, '//www.facebook.com');
+  if (/fb\.watch|\/share\/(v|r)\//i.test(t)) {
+    try {
+      let u = t;
+      for (let i = 0; i < 5; i++) {
+        const r = await fetch(u, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36' } });
+        const loc = r.headers.get('location'); if (!loc) break;
+        u = new URL(loc, u).toString();
+        if (/\/(videos|reel|watch)\b/.test(u) && !/login/.test(u)) { t = u; break; }
+      }
+    } catch (e) { /* keep the link as given */ }
+  }
+  const clean = new URL(t);
+  ['mibextid', 'rdid', 'share_url', 'fs', '__tn__', 'ref'].forEach((k) => clean.searchParams.delete(k));
+  return clean.toString();
+}
 function parseYouTube(link) {
   const t = String(link || '').trim();
   const m = t.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([\w-]{11})/i) || t.match(/^([\w-]{11})$/);

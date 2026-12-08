@@ -18,11 +18,11 @@ class Media {
     if (!lib.media) lib.media = { folders: ['Backgrounds', 'Worship loops', 'Announcements'], items: [] };
     return lib.media;
   }
-  url(item) { return item.type === 'youtube' ? `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg` : pathToFileURL(path.join(this.dir, item.file)).toString(); }
+  url(item) { return item.type === 'youtube' ? `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg` : item.type === 'facebook' ? '' : pathToFileURL(path.join(this.dir, item.file)).toString(); }
   list() {
     const m = this.data();
     // forget files that were removed outside GH Show
-    m.items = m.items.filter((x) => x.type === 'youtube' || fs.existsSync(path.join(this.dir, x.file)));
+    m.items = m.items.filter((x) => x.type === 'youtube' || x.type === 'facebook' || fs.existsSync(path.join(this.dir, x.file)));
     return { folders: m.folders, items: m.items.map((x) => ({ ...x, url: this.url(x) })) };
   }
   addFolder(name) {
@@ -64,10 +64,11 @@ class Media {
     return added.map((x) => ({ ...x, url: this.url(x) }));
   }
   // a YouTube video: nothing is downloaded; it plays from YouTube when shown (needs internet)
-  addYouTube({ ytId, start, name, folder }) {
-    const m = this.data(); const f = folder && folder !== 'All files' && folder !== 'Built-in' ? folder : 'YouTube';
+  addOnline({ type, ytId, start, href, name, folder }) {
+    const m = this.data(); const def = type === 'facebook' ? 'Facebook' : 'YouTube';
+    const f = folder && !['All files', 'Built-in', 'YouTube', 'Facebook'].includes(folder) ? folder : def;
     if (!m.folders.includes(f)) m.folders.push(f);
-    const item = { id: 'y' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'youtube', ytId, start: +start || 0, name: cleanName(name) || 'YouTube video', folder: f, sound: true, added: Date.now() };
+    const item = { id: 'y' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type, ytId, href, start: +start || 0, name: cleanName(name) || def + ' video', folder: f, sound: true, added: Date.now() };
     m.items.push(item); this.saveLib();
     return { ...this.list(), added: [item] };
   }

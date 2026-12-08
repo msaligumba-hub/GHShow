@@ -73,7 +73,7 @@
       <div id="mFolders" class="mfolders"></div>
       <div class="mpath"><span class="muted">Media</span> › <b id="mFolderName">All files</b><span class="sp"></span><button id="mRename" class="link">Rename</button><button id="mDelFolder" class="link">Delete</button></div>
       <div id="mDrop" class="mdrop"><b id="mAddLabel">+ Add files</b><small>or drag files or a whole folder here · JPG, PNG, MP4</small></div>
-      <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button><button id="mYt">▶ YouTube link…</button></div>
+      <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button><button id="mYt">▶ YouTube or Facebook link…</button></div>
       <div id="mGrid" class="mgrid"></div>
       <p class="muted small">Click a file to cue it in Next. Nothing reaches the projector until you press Go live.</p>
     </section>
@@ -365,9 +365,10 @@
 </dialog>
 
 <dialog id="ytDlg">
-  <div class="dlghead"><h2>Add a YouTube video</h2><button id="ytCancel">Cancel</button></div>
-  <label class="field">Paste the YouTube link<input id="ytLink" placeholder="https://youtu.be/… or https://www.youtube.com/watch?v=…" autocomplete="off"></label>
-  <p class="muted small">On YouTube: Share → Copy. A link with a start time (…?t=90) starts there. GH Show doesn't download the video: it plays from YouTube, so the computer needs internet, and YouTube may show an ad before some videos. Some owners don't allow their videos to play outside YouTube.</p>
+  <div class="dlghead"><h2>Add a YouTube or Facebook video</h2><button id="ytCancel">Cancel</button></div>
+  <label class="field">Paste the link<input id="ytLink" placeholder="https://youtu.be/…  or  https://www.facebook.com/…/videos/…" autocomplete="off"></label>
+  <label class="field">Name (optional)<input id="ytName" placeholder="e.g. Missions video" autocomplete="off"></label>
+  <p class="muted small">Use Share → Copy link on YouTube or Facebook. Facebook videos must be <b>Public</b>; private, group and friends-only videos won't play. On YouTube: A link with a start time (…?t=90) starts there. GH Show doesn't download the video: it plays from YouTube, so the computer needs internet, and YouTube may show an ad before some videos. Some owners don't allow their videos to play outside YouTube.</p>
   <p class="err" id="ytErr"></p>
   <div class="btnrow"><button id="ytAdd" class="primary">Add and cue</button></div>
 </dialog>
