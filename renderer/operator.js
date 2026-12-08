@@ -347,10 +347,12 @@ function drawBgs() {
 function drawChips() {
   const proj = displays.find((d) => d.role === 'projector'), st = displays.find((d) => d.role === 'stage');
   const w = cfg.outputsAsWindows;
-  $('chipProj').className = 'chip ' + (proj || w ? 'ok' : 'bad');
-  $('chipProj').lastChild.textContent = proj ? 'Projector' : w ? 'Projector (window)' : 'No projector screen';
-  $('chipStage').className = 'chip ' + (st || w ? 'ok' : 'warn');
-  $('chipStage').lastChild.textContent = st ? 'Stage' : w ? 'Stage (window)' : 'No stage screen';
+  const off = cfg.outputsOff || {};
+  $('chipProj').className = 'chip ' + (off.projector ? 'off' : proj || w ? 'ok' : 'bad');
+  $('chipProj').lastChild.textContent = off.projector ? 'Projector off' : proj ? 'Projector' : w ? 'Projector (window)' : 'No projector screen';
+  $('chipStage').className = 'chip ' + (off.stage ? 'off' : st || w ? 'ok' : 'warn');
+  $('chipStage').lastChild.textContent = off.stage ? 'Stage off' : st ? 'Stage' : w ? 'Stage (window)' : 'No stage screen';
+  if ($('onProj')) { $('onProj').checked = !off.projector; $('onStage').checked = !off.stage; }
   const synced = lib.syncedAt && cfg.signedIn;
   $('chipSync').className = 'chip ' + (synced ? 'ok' : 'warn');
   $('chipSync').lastChild.textContent = cfg.signedIn ? 'GH Song Book' : 'Song Book: sign in';
@@ -368,6 +370,7 @@ function drawSettings() {
   $('sbSignedIn').hidden = !cfg.signedIn; $('sbForm').hidden = !!cfg.signedIn;
   $('sbName').textContent = cfg.me ? `${cfg.me.name} (${cfg.me.role})` : '';
   $('asWindows').checked = !!cfg.outputsAsWindows;
+  $('onProj').checked = !(cfg.outputsOff || {}).projector; $('onStage').checked = !(cfg.outputsOff || {}).stage;
   $('stopShows').value = cfg.stopShows || 'logo'; drawStopPick();
   drawBackupStatus(); drawBibleSettings();
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
@@ -1341,6 +1344,18 @@ $('btnLogo').onclick = () => setMode('logo');
 $('btnClear').onclick = () => setMode('clear');
 $('btnPractice').onclick = () => setPractice(!practice);
 $('btnStop').onclick = stopPresenting;
+// turn a screen off (GH Show lets go of it, so Windows can use it) or back on
+async function setScreenOn(role, on) {
+  const off = { projector: false, stage: false, ...(cfg.outputsOff || {}) }; off[role] = !on;
+  cfg = await window.gh.invoke('set-config', { outputsOff: off });
+  drawChips(); if ($('settings').open) drawSettings();
+  setTimeout(send, 800);   // the screen that came back shows what is live now
+  toast(`${role === 'projector' ? 'Projector' : 'Stage'} screen ${on ? 'on' : 'off. Windows can use that screen now'}.`);
+}
+$('chipProj').onclick = () => setScreenOn('projector', !!(cfg.outputsOff || {}).projector);
+$('chipStage').onclick = () => setScreenOn('stage', !!(cfg.outputsOff || {}).stage);
+$('onProj').onchange = () => setScreenOn('projector', $('onProj').checked);
+$('onStage').onchange = () => setScreenOn('stage', $('onStage').checked);
 $('stopShows').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopShows: $('stopShows').value }); drawStopPick(); if (cfg.stopShows === 'media' && !stopItem()) openStopPick(); };
 function drawStopPick() {
   $('stopPickRow').hidden = (cfg.stopShows || 'logo') !== 'media';

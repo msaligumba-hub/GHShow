@@ -12,8 +12,8 @@
   <img id="logo" alt="Greater Heights logo">
   <b class="brand">GH Show</b>
   <div id="chips" class="chips">
-    <span class="chip" id="chipProj"><i></i>Projector</span>
-    <span class="chip" id="chipStage"><i></i>Stage</span>
+    <button class="chip" id="chipProj" title="Click to turn the projector screen off or on"><i></i>Projector</button>
+    <button class="chip" id="chipStage" title="Click to turn the stage screen off or on"><i></i>Stage</button>
     <span class="chip" id="chipSync"><i></i>GH Song Book</span>
     <span class="chip" id="chipPhones" title="Phones connected"><i></i>Phones</span>
     <button class="chip updchip" id="chipUpdate" hidden title="A new version of GH Show is ready">⬆ Update ready</button>
@@ -149,6 +149,8 @@
   <section>
     <h3>Screens</h3>
     <div id="screens"></div>
+    <div class="btnrow"><label class="check"><input type="checkbox" id="onProj"> Projector screen on</label><label class="check"><input type="checkbox" id="onStage"> Stage screen on</label></div>
+    <p class="muted small">Turn a screen off to give it back to Windows (for a PowerPoint, a browser or anything else) without closing GH Show. You can also click Projector or Stage at the top. Phones and OBS keep working.</p>
     <div class="btnrow"><button id="btnIdentify">Identify screens</button><label class="check"><input type="checkbox" id="asWindows"> Show projector and stage as windows (for testing on one screen)</label></div>
   </section>
   <section>

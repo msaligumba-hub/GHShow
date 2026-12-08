@@ -38,6 +38,7 @@ const DEFAULT_CONFIG = {
   maxLines: 4,
   textSize: 'Large',
   transition: 'Fade',
+  outputsOff: { projector: false, stage: false },   // turned off: GH Show lets go of that screen so Windows can use it
   stopShows: 'logo',       // logo | background | black | media
   stopMedia: null,          // { id } picture or video from Media shown after Stop presenting
   stopSound: false,         // play that video's sound
@@ -143,7 +144,8 @@ function placeOutputs() {
     const old = outputs[role];
     if (old && !old.isDestroyed()) { old.destroy(); }
     outputs[role] = null;
-    if (want || config.outputsAsWindows) outputs[role] = makeOutput(role, config.outputsAsWindows ? null : want);
+    const off = config.outputsOff && config.outputsOff[role];
+    if (!off && (want || config.outputsAsWindows)) outputs[role] = makeOutput(role, config.outputsAsWindows ? null : want);
   }
   if (operator && !operator.isDestroyed()) operator.webContents.send('displays', describeDisplays());
 }
@@ -256,7 +258,7 @@ ipcMain.on('show', (e, payload) => {
 });
 
 ipcMain.handle('set-config', (e, patch) => {
-  const screensChanged = ['projectorDisplay', 'stageDisplay', 'outputsAsWindows'].some((k) => k in patch && patch[k] !== config[k]);
+  const screensChanged = ['projectorDisplay', 'stageDisplay', 'outputsAsWindows', 'outputsOff'].some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(config[k]));
   config = { ...config, ...patch };
   delete config.signedIn; delete config.apiBibleKeySet;
   saveConfig();
