@@ -62,6 +62,13 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - name: Start a draft release for this version (one place for all the files)
+        shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          gh release view "v$v" --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create "v$v" --draft --title "GH Show $v" --notes "GH Show $v" --repo "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build the installer and publish it as a release (GH Show updates itself from these)
         run: npx electron-builder --win nsis --publish always
         env:
