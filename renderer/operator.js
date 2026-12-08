@@ -516,7 +516,8 @@ $('pvSave').onclick = async () => {
     bibleVersions = await window.gh.invoke('bible-versions');
   mediaLib = await window.gh.invoke('media-list');
   applyTheme(); drawMedia();
-  phones = await window.gh.invoke('phones-info'); drawBibleVersions();
+  phones = await window.gh.invoke('phones-info');
+  drawUpdate(await window.gh.invoke('update-status')); drawBibleVersions();
     $('pasteDlg').close();
     toast(`Saved ${abbr} ${r.ref} (${r.verses.length} verse${r.verses.length === 1 ? '' : 's'}).`);
     if ($('bibMain').value === abbr || $('bibSecond').value === abbr) findVerse(r.ref);
@@ -1060,6 +1061,39 @@ async function captureKey(e) {
 }
 $('kReset').onclick = async () => { cfg = await window.gh.invoke('set-config', { keys: {} }); listenFor = null; $('kMsg').hidden = false; $('kMsg').textContent = 'All shortcuts are back to the defaults.'; drawKeys(); };
 $('kDone').onclick = () => { listenFor = null; $('keysDlg').close(); };
+
+/* ---------------- updates from GitHub ---------------- */
+
+let upd = null;
+function drawUpdate(st) {
+  if (st) upd = st; st = upd || {};
+  $('updCur').textContent = 'This computer has version ' + (st.current || '?');
+  $('updState').textContent = {
+    dev: 'Updates work in the installed app only.', idle: 'Not checked yet.', checking: 'Checking GitHub…', none: 'GH Show is up to date.',
+    available: `Version ${st.version} is available.`, downloading: `Downloading version ${st.version || ''}… ${st.percent || 0}%`,
+    ready: `Version ${st.version} is downloaded. It installs when you restart GH Show.`, error: st.message || 'Could not check for updates.',
+  }[st.state] || '—';
+  $('updBar').hidden = st.state !== 'downloading'; $('updPct').style.width = (st.percent || 0) + '%';
+  $('updNotes').hidden = !st.notes || !['available', 'downloading', 'ready'].includes(st.state); $('updNotes').textContent = st.notes ? "What's new: " + st.notes : '';
+  $('updDownload').hidden = st.state !== 'available';
+  $('updInstall').hidden = st.state !== 'ready';
+  $('updCheck').disabled = st.state === 'checking' || st.state === 'downloading';
+  $('updAuto').checked = cfg.autoUpdate !== false;
+  $('chipUpdate').hidden = st.state !== 'ready';
+  $('chipUpdate').textContent = st.state === 'ready' ? `⬆ Update ready · ${st.version}` : '';
+}
+async function installUpdate() {
+  const busy = mode === 'media' || (liveSong && mode === 'lyrics' && !stopped);
+  if (!confirm(`Restart GH Show now to install version ${upd.version}?\n\n${busy ? 'Something is on the projector right now. The screens go dark for about half a minute.\n\n' : ''}Your songs, settings and service stay as they are.`)) return;
+  await window.gh.invoke('clean-exit');
+  await window.gh.invoke('update-install');
+}
+window.gh.on('update', drawUpdate);
+$('updCheck').onclick = async () => drawUpdate(await window.gh.invoke('update-check'));
+$('updDownload').onclick = async () => drawUpdate(await window.gh.invoke('update-download'));
+$('updInstall').onclick = installUpdate;
+$('chipUpdate').onclick = installUpdate;
+$('updAuto').onchange = async () => { cfg = await window.gh.invoke('set-config', { autoUpdate: $('updAuto').checked }); };
 
 /* ---------------- quick messages ---------------- */
 

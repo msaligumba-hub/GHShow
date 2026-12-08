@@ -79,6 +79,12 @@ Verses and slides can be added to a service with **+ Add to this service**; they
 - **Logo**: the church seal or any picture or short video, centered or full screen, and what the stage screen shows.
 - **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License).
 
+## Updates
+
+GH Show checks GitHub for a new version when it starts and every 3 hours, downloads it in the background, and shows **⬆ Update ready** at the top. Click it (or ⚙ Settings → Updates → **Restart and update**) when no one is watching the screens, or just close GH Show after the service: the update installs on its own. Songs, settings and backups are kept.
+
+For developers: every push to main builds the installer and publishes a GitHub Release named after the version in package.json, so bump the version for each update.
+
 ## Templates (the look of a song)
 
 Above each song: **Template ▾** gives every slide of that song a look in one click, and **Edit look…** opens the editor. In the editor you can drag the words to any spot on the screen (drag the corner to resize), set the size, font, line-up, color and effect, and keep the current background with it. **Save as my template…** stores it under My templates so any song can use it. Change a template and click **Update "name"**: every song using it changes too.

@@ -1,5 +1,5 @@
-# Builds GH-Show-Setup.exe on every push.
-# Find it under Actions → the latest run → Artifacts. Tags like v0.2.0 also publish a Release.
+# Builds GH-Show-Setup.exe on every push and publishes it as a GitHub Release named after the version in package.json.
+# Installed copies of GH Show check these Releases and update themselves. Bump the version to ship an update.
 name: Build GH Show
 
 on:
@@ -62,17 +62,13 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm test
-      - name: Build the installer
-        run: npx electron-builder --win nsis --publish never
+      - name: Build the installer and publish it as a release (GH Show updates itself from these)
+        run: npx electron-builder --win nsis --publish always
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
           name: GH-Show-Setup
           path: dist/*.exe
           if-no-files-found: error
-      - name: Publish a release for version tags
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.exe

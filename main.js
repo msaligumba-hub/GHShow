@@ -17,6 +17,7 @@ const crypto = require('crypto');
 const { Media } = require('./src/media');
 const { ShowServer } = require('./src/server');
 const { LeaderFollow } = require('./src/leader');
+const { setupUpdates } = require('./src/updater');
 const QRCode = require('qrcode');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
@@ -64,7 +65,8 @@ const DEFAULT_CONFIG = {
   phonePin: '',
   phonesAllowNew: true,
   devices: [],              // [{ id, token, name, role, added, lastSeen }]
-  followLeader: false,      // projector follows GH Song Book's instant leader mode
+  followLeader: false,
+  autoUpdate: true,         // download new versions from GitHub in the background; install on restart      // projector follows GH Song Book's instant leader mode
 };
 
 function backgroundsDir() {
@@ -609,6 +611,15 @@ function setFollow() {
 }
 
 ipcMain.handle('reload', () => { if (operator) operator.webContents.reload(); return true; });
+let updates = null;
+ipcMain.handle('update-status', () => (updates ? updates.status() : null));
+ipcMain.handle('update-check', () => (updates ? updates.check(true) : null));
+ipcMain.handle('update-download', () => (updates ? updates.download() : null));
+ipcMain.handle('update-install', () => {
+  if (!updates) return false;
+  store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() });
+  return updates.install();
+});
 ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); return true; });
 
 /* ---------------- start ---------------- */
@@ -637,6 +648,7 @@ app.whenReady().then(() => {
   if (!config.phonePin) { config.phonePin = String(Math.floor(1000 + Math.random() * 9000)); saveConfig(); }
   startServer();
   setFollow();
+  updates = setupUpdates({ app, getConfig: () => config, tell: (st) => tellOperator('update', st), log: (...a) => console.log(...a) });
   createOperator();
   placeOutputs();
 
