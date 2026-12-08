@@ -1,0 +1,6 @@
+node_modules/
+dist/
+build/
+assets/backgrounds/
+assets/logo.png.b64
+*.log

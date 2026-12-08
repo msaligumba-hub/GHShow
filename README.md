@@ -29,6 +29,7 @@ Click **More info → Run anyway**.
 | C / P / B / T / E / I | Chorus (again for Chorus 2) / Pre-Chorus / Bridge / Tag / Ending / Intro |
 | Page Down / Page Up | Next / previous song |
 | Esc | Clear the words (background stays) |
+| Shift + Esc | Stop presenting — words fade out, the logo shows, and Space won't start the next song by accident |
 | Shift + B | Black screen |
 | L | Logo |
 | Ctrl + P | Practice mode — click through without changing the screens |

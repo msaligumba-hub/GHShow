@@ -11,7 +11,7 @@ let slides = [];              // its projector pages
 let liveSong = null, liveSlides = [], liveIdx = -1;
 let mode = 'lyrics';          // lyrics | clear | black | logo
 let beforeBlack = 'lyrics', beforeLogo = 'lyrics';
-let practice = false, stageMessage = '', chorusCycle = 0, lastKey = '';
+let practice = false, stopped = false, stageMessage = '', chorusCycle = 0, lastKey = '';
 
 /* ---------------- helpers ---------------- */
 
@@ -48,12 +48,12 @@ function send() {
   const projector = { mode: sl ? mode : (mode === 'lyrics' ? 'clear' : mode), lines: sl ? sl.lines : [], bg: bgObj(), logo, textSize: cfg.textSize, transition: cfg.transition };
   const stage = {
     mode: projector.mode, song: liveSong ? liveSong.title : '', key: liveSong ? keyFor(liveSong) : '',
-    part: sl ? sl.label : '', rows: sl ? sl.rows : [],
+    part: stopped ? 'Not presenting' : sl ? sl.label : '', rows: sl ? sl.rows : [],
     next: nx ? { label: nx.label, line: nx.lines[0] || '' } : nextSongPreview(),
-    message: stageMessage,
+    message: stageMessage, stopped,
   };
   drawPreview($('pvLive'), projector);
-  $('liveMode').textContent = { lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo' }[projector.mode] || '';
+  $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo' }[projector.mode] || '');
   if (!practice) window.gh.show({ projector, stage, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
   drawChips();
@@ -90,10 +90,12 @@ function goLive(i, fromSong) {
   if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? S.buildSlides(src, { shift: shiftFor(src), maxLines: cfg.maxLines }) : slides; }
   if (i < 0 || i >= liveSlides.length) return;
   liveIdx = i;
+  if (stopped) { stopped = false; mode = 'lyrics'; syncModeButtons(); }
   if (mode === 'clear') mode = 'lyrics';
   send(); drawCards(); drawSet();
 }
 function next() {
+  if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
   if (song && song !== liveSong) return goLive(0);
   if (!liveSong) { if (song) goLive(0); return; }
   if (mode === 'clear') { mode = 'lyrics'; send(); return; }
@@ -101,6 +103,7 @@ function next() {
   else nextSong();
 }
 function prev() {
+  if (stopped) return;
   if (!liveSong) return;
   if (liveIdx > 0) goLive(liveIdx - 1);
 }
@@ -133,13 +136,27 @@ function jumpToPart(test, label) {
   lastKey = label;
   goLive(hit.i);
 }
+function syncModeButtons() {
+  $('btnBlack').classList.toggle('on', mode === 'black');
+  $('btnLogo').classList.toggle('on', mode === 'logo');
+  $('btnClear').classList.toggle('on', mode === 'clear');
+  $('btnStop').classList.toggle('on', stopped);
+}
+// end of worship: words fade out, nothing is live, Space won't start the next song by accident
+function stopPresenting() {
+  liveSong = null; liveSlides = []; liveIdx = -1;
+  stopped = true;
+  const want = cfg.stopShows || 'logo';
+  mode = want === 'black' ? 'black' : want === 'logo' ? 'logo' : 'clear';
+  beforeBlack = beforeLogo = 'clear';
+  syncModeButtons(); send(); drawCards(); drawSet();
+  toast('Stopped presenting. Click any part to start again.');
+}
 function setMode(m) {
   if (m === 'black') { if (mode === 'black') mode = beforeBlack; else { beforeBlack = mode; mode = 'black'; } }
   else if (m === 'logo') { if (mode === 'logo') mode = beforeLogo; else { beforeLogo = mode === 'black' ? 'lyrics' : mode; mode = 'logo'; } }
   else if (m === 'clear') mode = mode === 'clear' ? 'lyrics' : 'clear';
-  $('btnBlack').classList.toggle('on', mode === 'black');
-  $('btnLogo').classList.toggle('on', mode === 'logo');
-  $('btnClear').classList.toggle('on', mode === 'clear');
+  syncModeButtons();
   send();
 }
 function setPractice(on) {
@@ -232,6 +249,7 @@ function drawSettings() {
   $('sbSignedIn').hidden = !cfg.signedIn; $('sbForm').hidden = !!cfg.signedIn;
   $('sbName').textContent = cfg.me ? `${cfg.me.name} (${cfg.me.role})` : '';
   $('asWindows').checked = !!cfg.outputsAsWindows;
+  $('stopShows').value = cfg.stopShows || 'logo';
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
     <select data-screen="${d.id}" aria-label="Use ${esc(d.label)} for">
       <option value="none"${d.role === 'none' || d.role === 'operator' ? ' selected' : ''}>${d.primary ? 'Operator (this window)' : 'Not used'}</option>
@@ -275,6 +293,8 @@ $('btnBlack').onclick = () => setMode('black');
 $('btnLogo').onclick = () => setMode('logo');
 $('btnClear').onclick = () => setMode('clear');
 $('btnPractice').onclick = () => setPractice(!practice);
+$('btnStop').onclick = stopPresenting;
+$('stopShows').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopShows: $('stopShows').value }); };
 $('btnSync').onclick = () => sync(false);
 $('service').onchange = () => { serviceId = $('service').value; drawSet(); if (song) openSong(song); };
 $('setList').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) openSong(byId(li.dataset.id)); });
@@ -340,6 +360,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'PageDown') return go(() => nextSong(1));
   if (k === 'PageUp') return go(() => nextSong(-1));
   if (k === 'Home') return go(() => goLive(0));
+  if (k === 'Escape' && e.shiftKey) return go(stopPresenting);
   if (k === 'Escape') return go(() => setMode('clear'));
   if (e.shiftKey && (k === 'B' || k === 'b')) return go(() => setMode('black'));
   const lk = k.toLowerCase();

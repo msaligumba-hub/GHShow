@@ -64,7 +64,7 @@ function showStage(s) {
   $('sSong').textContent = s.song || '';
   $('sKey').textContent = s.key ? 'Key ' + s.key : '';
   $('sKey').hidden = !s.key;
-  $('sPart').textContent = s.mode === 'lyrics' ? s.part || '' : s.mode === 'logo' ? 'Logo on screen' : s.mode === 'clear' ? 'Words cleared' : '';
+  $('sPart').textContent = s.stopped ? 'Not presenting' : s.mode === 'lyrics' ? s.part || '' : s.mode === 'logo' ? 'Logo on screen' : s.mode === 'clear' ? 'Words cleared' : '';
   const rows = $('sRows');
   rows.replaceChildren();
   (s.mode === 'lyrics' ? s.rows || [] : []).forEach((r) => {

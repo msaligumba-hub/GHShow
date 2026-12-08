@@ -25,6 +25,7 @@ const DEFAULT_CONFIG = {
   maxLines: 4,
   textSize: 'Large',
   transition: 'Fade',
+  stopShows: 'logo',       // logo | background | black
 };
 
 function backgroundsDir() {
@@ -263,6 +264,8 @@ if (process.env.GHSHOW_SMOKE) {
     key('C'); await wait(1200);
     await snap(operator, '3-operator-chorus'); await snap(outputs.projector, '3-projector-chorus'); await snap(outputs.stage, '3-stage-chorus');
     key('L'); await wait(1000); await snap(outputs.projector, '4-projector-logo');
+    key('L'); await wait(600); key('Escape', ['shift']); await wait(1200); await snap(operator, '5-operator-stopped'); await snap(outputs.projector, '5-projector-stopped'); await snap(outputs.stage, '5-stage-stopped');
+    key('Space'); await wait(800); await snap(outputs.projector, '6-projector-space-after-stop');
     app.exit(0);
   }, 3500));
 }

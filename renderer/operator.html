@@ -18,6 +18,7 @@
   <div id="practiceBar" class="practice" hidden><i></i>Practice mode · the projector and stage are not changing</div>
   <div class="actions">
     <button id="btnPractice" title="Ctrl+P">Practice</button>
+    <button id="btnStop" title="Shift+Esc">■ Stop presenting</button>
     <button id="btnLogo" title="L">Logo</button>
     <button id="btnClear" title="Esc">Clear text</button>
     <button id="btnBlack" class="danger" title="Shift+B">Black screen</button>
@@ -100,6 +101,11 @@
     <h3>Screens</h3>
     <div id="screens"></div>
     <div class="btnrow"><button id="btnIdentify">Identify screens</button><label class="check"><input type="checkbox" id="asWindows"> Show projector and stage as windows (for testing on one screen)</label></div>
+  </section>
+  <section>
+    <h3>Presenting</h3>
+    <label class="field">When you press Stop presenting, the projector shows
+      <select id="stopShows"><option value="logo">The logo</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
   </section>
   <section>
     <h3>This computer</h3>
