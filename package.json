@@ -1,7 +1,7 @@
 {
   "name": "gh-show",
   "productName": "GH Show",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lyrics, Bible and slides projection for Greater Heights Christian Worship Center",
   "main": "main.js",
   "author": "Greater Heights Christian Worship Center",
@@ -53,5 +53,8 @@
       "shortcutName": "GH Show",
       "deleteAppDataOnUninstall": false
     }
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.18"
   }
 }

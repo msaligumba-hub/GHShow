@@ -2,7 +2,7 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
-const INVOKE = ['init', 'set-config', 'save-library', 'signin', 'signout', 'sync', 'displays', 'identify', 'open-data-folder', 'clean-exit', 'reload', 'backup-now', 'backup-list', 'backup-pick-folder', 'backup-open-drive', 'backup-restore'];
+const INVOKE = ['init', 'set-config', 'save-library', 'signin', 'signout', 'sync', 'displays', 'identify', 'open-data-folder', 'clean-exit', 'reload', 'backup-now', 'backup-list', 'backup-pick-folder', 'backup-open-drive', 'backup-restore', 'import-pick', 'import-commit', 'export'];
 const LISTEN = ['show', 'displays', 'backup-status'];
 
 contextBridge.exposeInMainWorld('gh', {

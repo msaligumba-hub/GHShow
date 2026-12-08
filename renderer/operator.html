@@ -47,6 +47,7 @@
     </section>
     <footer class="leftfoot">
       <span id="syncText" class="muted small">—</span>
+      <button id="btnIE" title="Import or export songs">Import / Export</button>
       <button id="btnSync">Refresh</button>
     </footer>
   </aside>
@@ -117,6 +118,39 @@
     <p class="muted">Songs, set lists and settings are saved on this computer, with a dated copy kept each day for 30 days.</p>
     <div class="btnrow"><button id="btnData">Open the data folder</button><span class="muted small" id="ver"></span></div>
   </section>
+</dialog>
+
+<dialog id="ieDlg" class="wide">
+  <div class="dlghead"><h2>Import and export songs</h2><button id="ieDone" class="primary">Done</button></div>
+  <div class="ie">
+    <div class="ieL">
+      <h3>Import</h3>
+      <div class="drop"><span class="dropicon">⇪</span><div><b>FreeShow export, ChordPro or plain text</b><small>.project, .show files or a folder of them, .cho, .txt</small></div>
+        <button id="ieFiles">Choose files</button><button id="ieFolder">Choose a folder</button></div>
+      <p id="ieSum" class="muted small"></p>
+      <div id="iePrev" hidden>
+        <div class="btnrow"><label class="field inl">Songs already here<select id="ieDup"><option value="skip">Keep mine (skip them)</option><option value="both">Keep both</option><option value="replace">Replace with the imported one</option></select></label>
+          <button id="ieAll" class="link">Tick all</button><button id="ieNone" class="link">Untick all</button></div>
+        <ul id="ieList" class="ielist"></ul>
+        <div class="btnrow"><label class="check"><input type="radio" name="ieTo" value="songbook" id="ieToSB"> Add to GH Song Book (the whole band sees them)</label>
+          <label class="check"><input type="radio" name="ieTo" value="local" id="ieToLocal"> This computer only</label></div>
+        <p class="muted small">Words, part names and part order come across. FreeShow fonts and colors are replaced by GH Show's text style. FreeShow songs have no chords; add them later in GH Song Book.</p>
+        <div class="btnrow"><button id="ieGo" class="primary">Import</button><span id="ieMsg" class="muted small"></span></div>
+      </div>
+    </div>
+    <div class="ieR">
+      <h3>Export</h3>
+      <label class="field">Which songs<select id="exWhich"><option value="service">This service's set list</option><option value="all">All songs</option></select></label>
+      <div class="fmt" id="exFmt">
+        <label><input type="radio" name="exf" value="project" checked><span><b>FreeShow project (.project)</b><small>One file FreeShow can open on any computer</small></span></label>
+        <label><input type="radio" name="exf" value="shows"><span><b>FreeShow songs (.show)</b><small>One file per song, in a folder</small></span></label>
+        <label><input type="radio" name="exf" value="chordpro"><span><b>ChordPro (.cho)</b><small>Chords and words, for other chord apps</small></span></label>
+        <label><input type="radio" name="exf" value="text"><span><b>Plain text (.txt)</b><small>For printing or sharing with the band</small></span></label>
+      </div>
+      <label class="check"><input type="checkbox" id="exChords" checked> Include chords where the format allows</label>
+      <div class="btnrow"><button id="exGo" class="primary">Export</button><span id="exMsg" class="muted small"></span></div>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="backupDlg" class="wide">

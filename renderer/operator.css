@@ -121,3 +121,23 @@ dialog.wide{width:min(1040px,94vw)}
 .bklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
 .bklist li{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 10px;border-radius:10px;background:var(--card)}
 .bklist li div{flex:1;min-width:0;display:flex;flex-direction:column}.bklist li small{color:var(--mute)}
+
+.ie{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px}
+.drop{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;border:2px dashed #3a404c;background:#171a20;flex-wrap:wrap}
+.drop div{flex:1;min-width:200px;display:flex;flex-direction:column}.drop small{color:var(--mute)}
+.dropicon{width:40px;height:40px;border-radius:10px;background:#262b35;display:grid;place-items:center;font-size:20px}
+.ielist{list-style:none;margin:8px 0;padding:0;max-height:340px;overflow:auto;border:1px solid var(--line2);border-radius:12px}
+.ielist li{display:grid;grid-template-columns:26px minmax(0,1.4fr) minmax(0,1.6fr) 170px;gap:10px;align-items:center;min-height:44px;padding:0 10px;border-top:1px solid #20242b}
+.ielist li:first-child{border-top:0}
+.ielist input{width:18px;height:18px;accent-color:var(--accent)}
+.ielist b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips2{display:flex;gap:4px;overflow:hidden}.chips2 span{flex:none;padding:1px 6px;border-radius:5px;font-size:11px;background:#1f2633;color:#9db7ff}
+.st{justify-self:start;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700}
+.st.new{background:#123026;color:#8be3b1}.st.dup{background:#262b35;color:#c9ced8}.st.skip{background:#3a1d1d;color:#ff9b9b}
+.field.inl{flex-direction:row;align-items:center;gap:8px}
+.fmt{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.fmt label{display:flex;gap:10px;align-items:center;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid transparent;cursor:pointer}
+.fmt label:has(input:checked){border-color:var(--accent)}
+.fmt input{accent-color:var(--accent);width:18px;height:18px}
+.fmt span{display:flex;flex-direction:column}.fmt small{color:var(--mute)}
+.songlist .local{font-size:10px;color:#ffcf6b;margin-left:4px}

@@ -50,6 +50,12 @@ This needs GH Song Book's Apps Script to be up to date (it gained `showBackup` i
 open the Apps Script project, replace **Code.gs** with the one from the [GHSongBook repository](https://github.com/msaligumba-hub/GHSongBook/blob/main/Code.gs),
 then **Deploy → Manage deployments → ✏️ Edit → Version: New version → Deploy**, and allow Google Drive access when asked.
 
+## Import and export
+
+**Import / Export** (bottom of the left panel) reads FreeShow `.project` and `.show` files (or a whole folder of them), ChordPro and plain text.
+Imported songs go into GH Song Book for the whole band (Leaders and Admins), or stay on this computer only.
+Export writes a FreeShow `.project`, FreeShow `.show` files, ChordPro or plain text — for this service or all songs.
+
 ## Built so far
 
 Operator window · projector · stage screen with chords in the service key · GH Song Book sync · built-in backgrounds · shortcuts · practice mode · crash recovery · daily local backups.

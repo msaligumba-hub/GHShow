@@ -16,7 +16,8 @@ let practice = false, stopped = false, stageMessage = '', chorusCycle = 0, lastK
 /* ---------------- helpers ---------------- */
 
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2600); }
-const byId = (id) => lib.songs.find((s) => s.id === id);
+const allSongs = () => [...(lib.songs || []), ...(lib.localSongs || [])];
+const byId = (id) => allSongs().find((s) => s.id === id);
 function ago(t) {
   if (!t) return 'never';
   const m = Math.round((Date.now() - t) / 60000);
@@ -216,14 +217,14 @@ function drawSet() {
 }
 function drawSongs() {
   const q = S.normTitle($('search').value);
-  let list = lib.songs;
+  let list = allSongs();
   if (q) {
     const inTitle = list.filter((s) => S.normTitle(s.title + ' ' + s.artist).includes(q));
     const inWords = list.filter((s) => !inTitle.includes(s) && S.normTitle(s.text).includes(q));
     list = [...inTitle, ...inWords];
   } else list = [...list].sort((a, b) => a.title.localeCompare(b.title));
-  $('songCount').textContent = `${list.length} of ${lib.songs.length} songs`;
-  $('songList').innerHTML = list.slice(0, 250).map((s) => `<li data-id="${esc(s.id)}"><span class="t"><b>${esc(s.title)}</b><small>${esc([s.artist, s.key && 'Key ' + s.key].filter(Boolean).join(' · '))}</small></span><button class="add" data-add="${esc(s.id)}" title="Add to this service" aria-label="Add ${esc(s.title)} to this service">+</button></li>`).join('');
+  $('songCount').textContent = `${list.length} of ${allSongs().length} songs`;
+  $('songList').innerHTML = list.slice(0, 250).map((s) => `<li data-id="${esc(s.id)}"><span class="t"><b>${esc(s.title)}${String(s.id).startsWith('local-') ? '<span class="local">this PC</span>' : ''}</b><small>${esc([s.artist, s.key && 'Key ' + s.key].filter(Boolean).join(' · '))}</small></span><button class="add" data-add="${esc(s.id)}" title="Add to this service" aria-label="Add ${esc(s.title)} to this service">+</button></li>`).join('');
 }
 function drawBgs() {
   $('bgs').innerHTML = bgs.map((b) => `<button class="${cfg.background && cfg.background.file === b.file ? 'sel' : ''}" data-bg="${esc(b.file)}" title="${esc(b.name)}" style="${b.type === 'image' ? `background-image:url('${b.url}')` : ''}">${b.type === 'video' ? `<video src="${b.url}" muted loop autoplay playsinline></video>` : ''}<span>${b.type === 'video' ? '▶ ' : ''}${esc(b.name)}</span></button>`).join('') || '<span class="muted small">No backgrounds found.</span>';
@@ -283,6 +284,87 @@ async function sync(quiet) {
     if (!quiet) toast(msg);
   } finally { $('btnSync').disabled = false; drawChips(); }
 }
+
+/* ---------------- import and export ---------------- */
+
+let ieRows = [];
+const canEditSB = () => cfg.signedIn && cfg.me && /^(Admin|Leader)$/.test(cfg.me.role);
+function drawImport() {
+  const have = new Map(allSongs().map((s) => [S.normTitle(s.title), s]));
+  const dup = $('ieDup').value;
+  ieRows.forEach((r) => { r.existing = have.get(S.normTitle(r.s.title)) || null; });
+  const nNew = ieRows.filter((r) => !r.existing && !r.bad).length, nDup = ieRows.filter((r) => r.existing).length;
+  $('ieSum').textContent = ieRows.length ? `${ieRows.length} found · ${nNew} new · ${nDup} already here${ieRows.some((r) => r.bad) ? ' · ' + ieRows.filter((r) => r.bad).length + ' skipped' : ''}` : '';
+  $('ieList').innerHTML = ieRows.map((r, i) => {
+    const st = r.bad ? `<span class="st skip">${esc(r.bad)}</span>` : r.existing ? `<span class="st dup">Already here · ${dup === 'skip' ? 'keep mine' : dup === 'both' ? 'keep both' : 'replace'}</span>` : '<span class="st new">New</span>';
+    return `<li><input type="checkbox" data-i="${i}" ${r.on ? 'checked' : ''} ${r.bad ? 'disabled' : ''} aria-label="Import ${esc(r.s.title)}"><b>${esc(r.s.title)}</b><span class="chips2">${(r.s.parts || []).slice(0, 5).map((p) => `<span>${esc(p)}</span>`).join('')}</span>${st}</li>`;
+  }).join('');
+  const n = ieRows.filter((r) => r.on).length;
+  $('ieGo').textContent = `Import ${n} song${n === 1 ? '' : 's'}`;
+  $('ieGo').disabled = !n;
+}
+async function pickImport(folder) {
+  $('ieMsg').textContent = '';
+  try {
+    const r = await window.gh.invoke('import-pick', { folder });
+    if (!r) return;
+    const dupDefault = $('ieDup').value;
+    ieRows = r.items.map((s) => ({ s, bad: s.empty ? 'No words · skip' : s.category === 'scripture' ? 'Scripture · skip' : '', on: false }));
+    const have = new Set(allSongs().map((s) => S.normTitle(s.title)));
+    ieRows.forEach((x) => { x.on = !x.bad && (!have.has(S.normTitle(x.s.title)) || dupDefault !== 'skip'); });
+    $('iePrev').hidden = !ieRows.length;
+    if (r.errors.length) toast(`${r.errors.length} file(s) could not be read: ${r.errors.slice(0, 2).join('; ')}`);
+    if (!ieRows.length) $('ieSum').textContent = 'No songs found in those files.';
+    $('ieToSB').disabled = !canEditSB();
+    (canEditSB() ? $('ieToSB') : $('ieToLocal')).checked = true;
+    drawImport();
+  } catch (e) { toast(errText(e)); }
+}
+$('btnIE').onclick = () => { $('ieDlg').showModal(); $('ieToSB').disabled = !canEditSB(); };
+$('ieDone').onclick = () => $('ieDlg').close();
+$('ieFiles').onclick = () => pickImport(false);
+$('ieFolder').onclick = () => pickImport(true);
+$('ieDup').onchange = () => { const have = new Set(allSongs().map((s) => S.normTitle(s.title))); ieRows.forEach((r) => { if (!r.bad && have.has(S.normTitle(r.s.title))) r.on = $('ieDup').value !== 'skip'; }); drawImport(); };
+$('ieAll').onclick = () => { ieRows.forEach((r) => { r.on = !r.bad; }); drawImport(); };
+$('ieNone').onclick = () => { ieRows.forEach((r) => { r.on = false; }); drawImport(); };
+$('ieList').addEventListener('change', (e) => { const c = e.target.closest('[data-i]'); if (c) { ieRows[+c.dataset.i].on = c.checked; drawImport(); } });
+$('ieGo').onclick = async () => {
+  const dup = $('ieDup').value, toSongBook = $('ieToSB').checked;
+  const titles = new Set(allSongs().map((s) => S.normTitle(s.title)));
+  const songs = [];
+  for (const r of ieRows.filter((x) => x.on)) {
+    const s = { title: r.s.title, artist: r.s.artist, key: r.s.key, text: r.s.text };
+    if (r.existing) {
+      if (dup === 'skip') continue;
+      if (dup === 'replace') {
+        if (String(r.existing.id).startsWith('local-') === toSongBook) { s.title = r.s.title; } else s.id = r.existing.id;
+        if (s.id && r.existing.text && /^[^\[\n]*\b[A-G][#b]?(m|maj|sus|add|dim)?\d*\s{2,}/m.test(r.existing.text) && !confirm(`"${r.existing.title}" has chords now. Replacing it with the imported words removes those chords. Replace anyway?`)) continue;
+      }
+      if (dup === 'both') { let t = `${r.s.title} (imported)`, n = 2; while (titles.has(S.normTitle(t))) t = `${r.s.title} (imported ${n++})`; s.title = t; titles.add(S.normTitle(t)); }
+    }
+    songs.push(s);
+  }
+  if (!songs.length) { $('ieMsg').textContent = 'Nothing to import with these choices.'; return; }
+  $('ieGo').disabled = true; $('ieMsg').textContent = `Importing ${songs.length}…`;
+  try {
+    lib = await window.gh.invoke('import-commit', { songs, toSongBook });
+    drawServices(); drawSet(); drawSongs(); drawChips();
+    $('ieMsg').textContent = `Imported ${songs.length} song${songs.length === 1 ? '' : 's'}${toSongBook ? ' into GH Song Book' : ' on this computer'}.`;
+    ieRows = []; $('iePrev').hidden = true; $('ieSum').textContent = '';
+  } catch (e) { $('ieMsg').textContent = errText(e); }
+  finally { $('ieGo').disabled = false; }
+};
+$('exGo').onclick = async () => {
+  const which = $('exWhich').value;
+  const ids = which === 'service' ? setIds() : allSongs().map((s) => s.id);
+  if (!ids.length) { $('exMsg').textContent = which === 'service' ? 'This service has no songs yet.' : 'No songs yet.'; return; }
+  const format = document.querySelector('input[name=exf]:checked').value;
+  const sv = currentService();
+  try {
+    const r = await window.gh.invoke('export', { format, ids, withChords: $('exChords').checked, name: which === 'service' && sv ? `${sv.date} ${sv.name}` : 'GH Show songs' });
+    if (r) $('exMsg').textContent = `Exported ${r.count} song${r.count === 1 ? '' : 's'}.`;
+  } catch (e) { $('exMsg').textContent = errText(e); }
+};
 
 /* ---------------- backups ---------------- */
 

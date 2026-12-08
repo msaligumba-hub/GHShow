@@ -7,6 +7,9 @@ const { pathToFileURL } = require('url');
 const { Store } = require('./src/store');
 const songbook = require('./src/songbook');
 const backup = require('./src/backup');
+const fsImport = require('./src/freeshow-import');
+const fsExport = require('./src/freeshow-export');
+const AdmZip = require('adm-zip');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -289,6 +292,71 @@ ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
   store.write('library.json', library); saveConfig();
   return { restored: backup.summary(snap), at: snap.at };
 });
+/* ---------------- import and export ---------------- */
+
+const SONG_FILES = [{ name: 'Songs (FreeShow, ChordPro, text)', extensions: ['show', 'project', 'shows', 'json', 'zip', 'cho', 'chordpro', 'crd', 'chopro', 'pro', 'txt'] }];
+function readFiles(paths) {
+  const items = [], errors = [];
+  const walk = (p) => {
+    const st = fs.statSync(p);
+    if (st.isDirectory()) { for (const f of fs.readdirSync(p)) walk(path.join(p, f)); return; }
+    if (!/\.(show|project|shows|json|zip|cho|chordpro|crd|chopro|pro|txt)$/i.test(p)) return;
+    try { items.push(...fsImport.readAny(path.basename(p), fs.readFileSync(p), AdmZip)); }
+    catch (e) { errors.push(`${path.basename(p)}: ${e.message.replace(/^[^:]+: /, '')}`); }
+  };
+  paths.forEach(walk);
+  return { items, errors };
+}
+ipcMain.handle('import-pick', async (e, { folder }) => {
+  const r = await dialog.showOpenDialog(operator, folder
+    ? { title: 'Choose a folder of FreeShow .show files', properties: ['openDirectory'] }
+    : { title: 'Choose songs to import', filters: SONG_FILES, properties: ['openFile', 'multiSelections'] });
+  if (r.canceled || !r.filePaths.length) return null;
+  return readFiles(r.filePaths);
+});
+const newId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+ipcMain.handle('import-commit', async (e, { songs, toSongBook }) => {
+  const clean = songs.map((s) => ({ id: s.id || newId(toSongBook ? 'gs' : 'local-'), title: String(s.title).slice(0, 120), artist: String(s.artist || '').slice(0, 120), key: String(s.key || '').slice(0, 8), text: String(s.text || '') }));
+  if (toSongBook) {
+    if (!config.token) throw new Error('Sign in to GH Song Book first.');
+    for (let i = 0; i < clean.length; i += 20) await songbook.post(config.songbookUrl, config.token, { action: 'saveMany', songs: clean.slice(i, i + 20) });
+    const r = await songbook.fetchAll(config.songbookUrl, config.token);
+    library = { ...library, songs: r.songs, schedule: r.schedule, syncedAt: Date.now() };
+  } else {
+    const local = library.localSongs || [];
+    for (const s of clean) { const i = local.findIndex((x) => x.id === s.id); if (i >= 0) local[i] = s; else local.push(s); }
+    library.localSongs = local;
+  }
+  saveLibrary();
+  return library;
+});
+ipcMain.handle('export', async (e, { format, ids, withChords, name }) => {
+  const all = [...(library.songs || []), ...(library.localSongs || [])];
+  const songs = ids.map((id) => all.find((s) => s.id === id)).filter(Boolean);
+  if (!songs.length) throw new Error('No songs to export.');
+  const stamp = new Date().toISOString().slice(0, 10);
+  if (format === 'project' || format === 'text') {
+    const ext = format === 'project' ? 'project' : 'txt';
+    const r = await dialog.showSaveDialog(operator, { title: 'Export songs', defaultPath: `${fsExport.safeName(name || 'GH Show songs')} ${stamp}.${ext}`, filters: [{ name: format === 'project' ? 'FreeShow project' : 'Text', extensions: [ext] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, format === 'project' ? JSON.stringify(fsExport.toProject(songs, name || 'GH Show')) : fsExport.toPlainText(songs, withChords));
+    shell.showItemInFolder(r.filePath);
+    return { path: r.filePath, count: songs.length };
+  }
+  const r = await dialog.showOpenDialog(operator, { title: 'Choose a folder for the song files', properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const used = new Set();
+  for (const s of songs) {
+    let base = fsExport.safeName(s.title), n = 2;
+    while (used.has(base.toLowerCase())) base = `${fsExport.safeName(s.title)} (${n++})`;
+    used.add(base.toLowerCase());
+    if (format === 'shows') fs.writeFileSync(path.join(r.filePaths[0], base + '.show'), JSON.stringify(fsExport.toShow(s)));
+    else fs.writeFileSync(path.join(r.filePaths[0], base + '.cho'), fsExport.toChordPro(s));
+  }
+  shell.openPath(r.filePaths[0]);
+  return { path: r.filePaths[0], count: songs.length };
+});
+
 ipcMain.handle('reload', () => { if (operator) operator.webContents.reload(); return true; });
 ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); return true; });
 
