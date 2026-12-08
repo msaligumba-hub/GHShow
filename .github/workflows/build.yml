@@ -1,0 +1,78 @@
+# Builds GH-Show-Setup.exe on every push.
+# Find it under Actions → the latest run → Artifacts. Tags like v0.2.0 also publish a Release.
+name: Build GH Show
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  assets:
+    name: Backgrounds and logo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reuse backgrounds from an earlier build
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: assets/backgrounds
+          key: backgrounds-${{ hashFiles('scripts/make_backgrounds.py', 'scripts/make_motion.py') }}
+      - name: Make the built-in backgrounds
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          pip install --quiet numpy pillow
+          python scripts/make_backgrounds.py assets/backgrounds
+          for n in motion-01-gold-bokeh motion-02-blue-bokeh motion-03-aurora motion-04-light-rays motion-05-midnight-drift; do
+            python scripts/make_motion.py "$n" assets/backgrounds &
+          done
+          wait
+          ls -la assets/backgrounds
+      - name: Get the church logo from GH Song Book
+        run: |
+          mkdir -p build
+          curl -fsSL https://raw.githubusercontent.com/msaligumba-hub/GHSongBook/main/icon-512.png -o build/icon.png
+          base64 -w0 build/icon.png > assets/logo.png.b64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: assets
+          path: |
+            assets/backgrounds
+            assets/logo.png.b64
+            build/icon.png
+
+  windows:
+    name: Windows installer
+    needs: assets
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: assets
+          path: .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Build the installer
+        run: npx electron-builder --win nsis --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GH-Show-Setup
+          path: dist/*.exe
+          if-no-files-found: error
+      - name: Publish a release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
