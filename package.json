@@ -1,0 +1,57 @@
+{
+  "name": "gh-show",
+  "productName": "GH Show",
+  "version": "0.1.0",
+  "description": "Lyrics, Bible and slides projection for Greater Heights Christian Worship Center",
+  "main": "main.js",
+  "author": "Greater Heights Christian Worship Center",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/songs.test.js",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "org.greaterheights.ghshow",
+    "productName": "GH Show",
+    "artifactName": "GH-Show-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**",
+      "renderer/**",
+      "assets/logo.png.b64",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "assets/backgrounds",
+        "to": "backgrounds",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "GH Show",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

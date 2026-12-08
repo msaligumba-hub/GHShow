@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>GH Show</title>
+<link rel="stylesheet" href="operator.css">
+</head>
+<body>
+<header class="top">
+  <img id="logo" alt="Greater Heights logo">
+  <b class="brand">GH Show</b>
+  <div id="chips" class="chips">
+    <span class="chip" id="chipProj"><i></i>Projector</span>
+    <span class="chip" id="chipStage"><i></i>Stage</span>
+    <span class="chip" id="chipSync"><i></i>GH Song Book</span>
+  </div>
+  <div id="practiceBar" class="practice" hidden><i></i>Practice mode · the projector and stage are not changing</div>
+  <div class="actions">
+    <button id="btnPractice" title="Ctrl+P">Practice</button>
+    <button id="btnLogo" title="L">Logo</button>
+    <button id="btnClear" title="Esc">Clear text</button>
+    <button id="btnBlack" class="danger" title="Shift+B">Black screen</button>
+    <button id="btnSettings" class="icon" title="Settings" aria-label="Settings">⚙</button>
+  </div>
+</header>
+
+<div class="body">
+  <aside class="left">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="set" aria-selected="true">Set list</button>
+      <button role="tab" data-tab="songs" aria-selected="false">Songs</button>
+    </nav>
+    <section id="tabSet" class="tab">
+      <label class="field">Service
+        <select id="service"></select>
+      </label>
+      <div class="sbcard" id="sbCard"><i></i><div><b>From GH Song Book</b><small id="sbInfo">Not synced yet</small></div></div>
+      <ol id="setList" class="setlist"></ol>
+      <p class="muted small" id="setEmpty" hidden>No songs in this service yet. Pick songs in GH Song Book, or add them from the Songs tab.</p>
+    </section>
+    <section id="tabSongs" class="tab" hidden>
+      <input id="search" type="search" placeholder="Search title, artist or lyrics" aria-label="Search songs">
+      <ul id="songList" class="songlist"></ul>
+      <p class="muted small" id="songCount"></p>
+    </section>
+    <footer class="leftfoot">
+      <span id="syncText" class="muted small">—</span>
+      <button id="btnSync">Refresh</button>
+    </footer>
+  </aside>
+
+  <main class="mid">
+    <div class="songhead">
+      <div><h1 id="songTitle">Pick a song</h1><p id="songSub" class="muted"></p></div>
+      <span class="hint">Space next · 1–9 verse · C chorus · B bridge · Esc clear</span>
+    </div>
+    <div id="cards" class="cards"></div>
+    <div class="navrow">
+      <button id="btnPrev">‹ Previous</button>
+      <button id="btnNext" class="primary">Next part ›</button>
+      <button id="btnNextSong">Next song »</button>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="phead"><span class="badge live">LIVE</span><b>Projector</b><span id="liveMode" class="muted small"></span></div>
+    <div class="preview" id="pvLive"><div class="pvbg"></div><div class="pvtext"></div></div>
+    <div class="phead"><span class="badge next">NEXT</span><b id="nextLabel">—</b></div>
+    <div class="preview dim" id="pvNext"><div class="pvbg"></div><div class="pvtext"></div></div>
+    <div class="group">
+      <b>Background</b>
+      <div id="bgs" class="bgs"></div>
+    </div>
+    <div class="row2">
+      <label class="field">Transition<select id="transition"><option>Fade</option><option>Cut</option></select></label>
+      <label class="field">Text size<select id="textSize"><option>Small</option><option>Medium</option><option>Large</option><option>Extra large</option></select></label>
+    </div>
+    <div class="spacer"></div>
+    <div class="msgbox">
+      <b>Message to stage screen</b>
+      <div class="msgrow"><input id="stageMsg" placeholder="e.g. Repeat the chorus" aria-label="Message to the band"><button id="btnMsg">Send</button></div>
+      <button id="btnMsgClear" class="link" hidden>Clear message</button>
+    </div>
+  </aside>
+</div>
+
+<dialog id="settings">
+  <div class="dlghead"><h2>Settings</h2><button id="setDone" class="primary">Done</button></div>
+  <section>
+    <h3>GH Song Book</h3>
+    <div id="sbSignedIn" hidden><p>Signed in as <b id="sbName"></b>. Songs and set lists sync automatically.</p><div class="btnrow"><button id="btnSyncNow">Sync now</button><button id="btnSignOut">Sign out</button></div></div>
+    <form id="sbForm" hidden>
+      <p class="muted">Use any band member's name and PIN from GH Song Book. GH Show keeps a sign-in key, never the PIN.</p>
+      <div class="btnrow"><input id="sbUser" placeholder="Name" autocomplete="off"><input id="sbPin" placeholder="PIN" type="password" inputmode="numeric" autocomplete="off"><button class="primary" type="submit">Sign in</button></div>
+      <p id="sbErr" class="err"></p>
+    </form>
+  </section>
+  <section>
+    <h3>Screens</h3>
+    <div id="screens"></div>
+    <div class="btnrow"><button id="btnIdentify">Identify screens</button><label class="check"><input type="checkbox" id="asWindows"> Show projector and stage as windows (for testing on one screen)</label></div>
+  </section>
+  <section>
+    <h3>This computer</h3>
+    <p class="muted">Songs, set lists and settings are saved on this computer, with a dated copy kept each day for 30 days.</p>
+    <div class="btnrow"><button id="btnData">Open the data folder</button><span class="muted small" id="ver"></span></div>
+  </section>
+</dialog>
+
+<dialog id="recovery">
+  <h2>Pick up where you left off?</h2>
+  <p class="muted">GH Show closed unexpectedly. Nothing was lost.</p>
+  <p>You were showing <b id="recWhat"></b>.</p>
+  <p class="muted small">While you decide, the projector shows the logo.</p>
+  <div class="btnrow"><button id="recGo" class="primary">Go live again</button><button id="recLogo">Open, stay on logo</button><button id="recFresh">Start fresh</button></div>
+</dialog>
+
+<div id="toast" hidden></div>
+<script src="../src/songs.js"></script>
+<script src="operator.js"></script>
+</body>
+</html>
