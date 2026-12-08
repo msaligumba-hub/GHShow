@@ -236,3 +236,16 @@ html.light .sbcard{background:#eaf1ff;border-color:#c6d6f5}html.light .sbcard sm
 .roles p{margin:4px 0;font-size:12px;color:var(--mute)}.roles b{color:var(--text)}
 .qtypes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
 .qtypes button{height:auto;min-height:48px;text-align:left;display:flex;align-items:center;gap:8px}.qtypes button.sel{border-color:var(--accent);background:#2a1d10}
+
+.bbrowse{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.bbhead{display:flex;align-items:center;gap:8px;margin-bottom:6px;min-height:32px}
+.bbhead button{min-height:30px;height:30px;padding:0 10px}
+.bbhead .muted{margin-left:auto}
+.bbsec{font-size:11px;letter-spacing:.06em;color:var(--mute);margin:8px 0 4px;font-weight:700}
+.bbbooks{display:grid;grid-template-columns:repeat(2,1fr);gap:4px}
+.bbbooks button{min-height:30px;height:auto;padding:5px 8px;text-align:left;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bbnums{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px}
+.bbnums button{min-height:36px;height:36px;padding:0;font-size:13px;font-weight:600}
+.bbnums button.sel{background:var(--accent);border-color:var(--accent);color:var(--ink,#1a1206)}
+.bbnums button.in{background:#3a2a14;border-color:var(--accent)}
+.bbwhole{width:100%;margin-bottom:6px}

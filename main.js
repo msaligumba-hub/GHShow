@@ -439,6 +439,14 @@ async function getPassage(abbr, ref, { prepare } = {}) {
   }
 }
 ipcMain.handle('bible-versions', () => versions());
+// books, chapters and how many verses each chapter has, for browsing without typing
+let outlineCache = null;
+ipcMain.handle('bible-outline', () => {
+  if (outlineCache) return outlineCache;
+  const d = bible.getOutline(bibleDir(), 'KJV');
+  outlineCache = bible.BOOKS.map((b, i) => ({ i, en: b[0], tl: b[1], ch: d[i] || [] }));
+  return outlineCache;
+});
 ipcMain.handle('bible-parse', (e, text) => { const r = bible.parseRef(text); return r ? { ...r, label: bible.refLabel(r, 'English'), labelTl: bible.refLabel(r, 'Tagalog') } : null; });
 ipcMain.handle('bible-get', (e, { abbr, ref }) => getPassage(abbr, ref));
 ipcMain.handle('bible-next', (e, { ref }) => {

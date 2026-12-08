@@ -80,6 +80,10 @@ function load(dir, abbr) {
   if (!cache[abbr]) cache[abbr] = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, abbr + '.json.gz'))).toString('utf8'));
   return cache[abbr];
 }
+function getOutline(dir, abbr) {
+  const d = load(dir, abbr);
+  return Object.keys(d.books).reduce((o, k) => { o[k] = d.books[k].map((c) => c.length); return o; }, {});
+}
 function getBuiltIn(dir, abbr, r) {
   const d = load(dir, abbr);
   const ch = (d.books[r.book] || [])[r.chapter - 1];
@@ -130,4 +134,4 @@ function reportFums(token, deviceId, sessionId) {
   fetch(`https://fums.api.bible/f3?t=${encodeURIComponent(token)}&dId=${encodeURIComponent(deviceId)}&sId=${encodeURIComponent(sessionId)}`).catch(() => {});
 }
 
-module.exports = { BOOKS, findBook, parseRef, refLabel, builtInDir, listBuiltIn, getBuiltIn, apiBibles, apiPassage, reportFums };
+module.exports = { getOutline, BOOKS, findBook, parseRef, refLabel, builtInDir, listBuiltIn, getBuiltIn, apiBibles, apiPassage, reportFums };

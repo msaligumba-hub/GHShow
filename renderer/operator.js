@@ -402,6 +402,7 @@ async function findVerse(refText) {
     const item = await bibleItem(ref, $('bibMain').value, $('bibSecond').value);
     openSong(item);
     $('bibRef').value = item.entry.ref;
+    if (outline && item.entry.ref) { const m = item.entry.ref.match(/^(.*?)\s(\d+)(?::|$)/); const bk = m && outline.find((x) => x.en === m[1]); if (bk) { bb.book = bk.i; bb.ch = +m[2]; } }
     $('bibMsg').textContent = `${item.slides.length} verse${item.slides.length === 1 ? '' : 's'} ready. Click a verse or press Space to show it.`;
     $('bibRef').blur();   // so Space goes to the projector, not the box
   } catch (e) {
@@ -411,6 +412,48 @@ async function findVerse(refText) {
   }
 }
 $('bibFind').onclick = () => findVerse();
+// Browse: books → chapters → verses, so nobody has to type. Shift+click a second verse for a range.
+let outline = null, bb = { book: null, ch: null, from: null };
+const tlNames = () => { const v = (bibleVersions || []).find((x) => x.abbr === $('bibMain').value); return v && /tagalog|filipino/i.test(v.lang || ''); };
+const bookName = (b) => (tlNames() ? b.tl : b.en);
+async function drawBrowse() {
+  if (!outline) { try { outline = await window.gh.invoke('bible-outline'); } catch (e) { $('bbBody').textContent = errText(e); return; } }
+  const body = $('bbBody');
+  $('bbBack').hidden = bb.book === null;
+  if (bb.book === null) {
+    $('bbTitle').textContent = 'Books'; $('bbHint').textContent = '';
+    const list = (a, b) => outline.slice(a, b).map((x) => `<button data-bk="${x.i}" title="${esc(x.en)} · ${esc(x.tl)}">${esc(bookName(x))}</button>`).join('');
+    body.innerHTML = `<div class="bbsec">OLD TESTAMENT</div><div class="bbbooks">${list(0, 39)}</div><div class="bbsec">NEW TESTAMENT</div><div class="bbbooks">${list(39, 66)}</div>`;
+  } else if (bb.ch === null) {
+    const b = outline[bb.book];
+    $('bbTitle').textContent = bookName(b); $('bbHint').textContent = 'Chapter';
+    body.innerHTML = `<div class="bbnums">${b.ch.map((n, i) => `<button data-ch="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+  } else {
+    const b = outline[bb.book], n = b.ch[bb.ch - 1] || 0;
+    $('bbTitle').textContent = `${bookName(b)} ${bb.ch}`; $('bbHint').textContent = 'Shift+click for a range';
+    const sel = song && song.kind === 'bible' && song.entry && song.entry.ref;
+    let lo = 0, hi = 0;
+    if (sel) { const m = sel.match(/(\d+):(\d+)(?:-(\d+))?$/); if (m && +m[1] === bb.ch && sel.startsWith(b.en)) { lo = +m[2]; hi = +(m[3] || m[2]); } }
+    body.innerHTML = `<button class="bbwhole" data-whole>Whole chapter</button><div class="bbnums">${Array.from({ length: n }, (_, i) => i + 1).map((v) => `<button data-vs="${v}" class="${v === lo || v === hi ? 'sel' : v > lo && v < hi ? 'in' : ''}">${v}</button>`).join('')}</div>`;
+  }
+}
+$('bbBody').addEventListener('click', async (e) => {
+  const t = e.target.closest('button'); if (!t) return;
+  const b = bb.book !== null && outline[bb.book];
+  if (t.dataset.bk) { bb = { book: +t.dataset.bk, ch: null, from: null }; if (outline[bb.book].ch.length === 1) bb.ch = 1; return drawBrowse(); }
+  if (t.dataset.ch) { bb.ch = +t.dataset.ch; bb.from = null; return drawBrowse(); }
+  if (t.dataset.whole !== undefined) { bb.from = null; await findVerse(`${b.en} ${bb.ch}`); return drawBrowse(); }
+  if (t.dataset.vs) {
+    const v = +t.dataset.vs;
+    let ref;
+    if (e.shiftKey && bb.from) ref = `${b.en} ${bb.ch}:${Math.min(bb.from, v)}-${Math.max(bb.from, v)}`;
+    else { bb.from = v; ref = `${b.en} ${bb.ch}:${v}`; }
+    await findVerse(ref); drawBrowse();
+  }
+});
+$('bbBack').onclick = () => { if (bb.ch !== null && outline[bb.book].ch.length > 1) bb.ch = null; else bb = { book: null, ch: null, from: null }; drawBrowse(); };
+$('bibMain').addEventListener('change', () => drawBrowse());
+
 $('bibRef').addEventListener('keydown', (e) => { if (e.key === 'Enter') findVerse(); });
 $('bibMain').onchange = async () => { cfg = await window.gh.invoke('set-config', { bibleMain: $('bibMain').value }); if (song && song.kind === 'bible') findVerse(song.entry.ref); };
 $('bibSecond').onchange = async () => { cfg = await window.gh.invoke('set-config', { bibleSecond: $('bibSecond').value }); if (song && song.kind === 'bible') findVerse(song.entry.ref); };
@@ -1150,7 +1193,7 @@ document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
   ['set', 'songs', 'bible', 'slides', 'media'].forEach((t) => { $('tab' + t[0].toUpperCase() + t.slice(1)).hidden = b.dataset.tab !== t; });
   if (b.dataset.tab === 'songs') $('search').focus();
-  if (b.dataset.tab === 'bible') $('bibRef').focus();
+  if (b.dataset.tab === 'bible') { $('bibRef').focus(); drawBrowse(); }
 });
 $('bgs').addEventListener('click', async (e) => {
   if (e.target.closest('#bgFromMedia')) { document.querySelector('[data-tab=media]').click(); toast('Pick a file, choose "Use as the background behind words", then Go live.'); return; }
