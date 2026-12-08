@@ -570,6 +570,19 @@ app.whenReady().then(() => {
   for (const k of ['theme', 'logo']) config[k] = { ...DEFAULT_CONFIG[k], ...(config[k] || {}) };
   library = store.read('library.json', { songs: [], schedule: [], services: {}, syncedAt: 0 });
   media = new Media(path.join(store.dir, 'media'), store, () => library, () => saveLibrary());
+  // first start: put the built-in backgrounds into the Media tab too, so they can be cued like any picture or video
+  if (!library.mediaSeeded) {
+    try {
+      const dir = backgroundsDir();
+      const files = fs.readdirSync(dir).sort().map((f) => path.join(dir, f));
+      const pics = files.filter((f) => /\.(jpe?g|png|webp)$/i.test(f)), vids = files.filter((f) => /\.(mp4|webm)$/i.test(f));
+      if (pics.length || vids.length) {
+        if (pics.length) media.addFiles(pics, 'Backgrounds');
+        if (vids.length) media.addFiles(vids, 'Moving backgrounds');
+        library.mediaSeeded = true; saveLibrary();
+      }
+    } catch (e) { console.log('media seed', e.message); }
+  }
   // let the text style editor list the fonts installed on this computer
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'local-fonts' || perm === 'clipboard-sanitized-write'));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'local-fonts' || perm === 'clipboard-sanitized-write');
