@@ -13,10 +13,13 @@ const AdmZip = require('adm-zip');
 const bible = require('./src/bible');
 const crypto = require('crypto');
 const { Media } = require('./src/media');
+const { ShowServer } = require('./src/server');
+const { LeaderFollow } = require('./src/leader');
+const QRCode = require('qrcode');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
-let store, config, library, media, operator = null;
+let store, config, library, media, server, leader, operator = null;
 const outputs = { projector: null, stage: null };
 let lastShow = { projector: null, stage: null };
 let sessionTimer = null;
@@ -50,6 +53,15 @@ const DEFAULT_CONFIG = {
   logo: { id: 'seal', size: 'Centered', bg: '#000000', stage: 'stage', obs: 'none' },
   keys: {},                 // action -> key, only the ones changed from the defaults
   backupImages: true,
+  // the web server for OBS and phones
+  serverOn: true,
+  serverPort: 5050,
+  obsLyrics: true,          // /broadcast: lyrics only, see-through, for OBS
+  obsMain: true,            // /projector: the same as the projector screen
+  phonePin: '',
+  phonesAllowNew: true,
+  devices: [],              // [{ id, token, name, role, added, lastSeen }]
+  followLeader: false,      // projector follows GH Song Book's instant leader mode
 };
 
 function backgroundsDir() {
@@ -194,7 +206,7 @@ function readSession() { return sessionCache; }
 
 /* ---------------- IPC ---------------- */
 
-function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; delete c.token; delete c.apiBibleKey; delete c.deviceId; return c; }
+function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; delete c.token; delete c.apiBibleKey; delete c.deviceId; c.devices = (config.devices || []).map(({ token, ...d }) => d); return c; }
 
 ipcMain.handle('init', () => {
   const prev = store.read('session.json', null);
@@ -220,6 +232,7 @@ ipcMain.on('show', (e, payload) => {
     lastShow[role] = payload[role];
     const w = outputs[role];
     if (w && !w.isDestroyed()) w.webContents.send('show', payload[role]);
+    if (server) server.show(role, payload[role]);
   }
   if (payload.position) { sessionCache.position = payload.position; saveSession({ position: payload.position }); }
 });
@@ -257,7 +270,7 @@ ipcMain.handle('sync', async () => {
     if (!r.songs.length && (library.songs || []).length > 3) throw new Error('GH Song Book sent back no songs, so the songs on this computer were kept. Check the Songs sheet.');
     const changed = JSON.stringify([library.songs, library.schedule]) !== JSON.stringify([r.songs, r.schedule]);
     library = { ...library, songs: r.songs, schedule: r.schedule, songbookSetlist: r.setlist, syncedAt: Date.now() };
-    if (r.firebase) config.firebase = r.firebase;
+    if (r.firebase && JSON.stringify(r.firebase) !== JSON.stringify(config.firebase)) { config.firebase = r.firebase; saveConfig(); setFollow(); }
     store.write('library.json', library);
     if (changed) scheduleBackup();
     try { store.dailyBackup(); } catch (err) { /* not fatal */ }
@@ -477,6 +490,64 @@ ipcMain.handle('media-folder', (e, { action, name, to }) => (action === 'add' ? 
 ipcMain.handle('media-update', (e, { id, patch }) => media.update(id, patch));
 ipcMain.handle('media-remove', (e, { id }) => media.remove(id));
 
+/* ---------------- OBS, phones and the worship leader ---------------- */
+
+const online = new Set();
+function startServer() {
+  if (server) server.stop();
+  if (!config.serverOn) return;
+  server = new ShowServer({
+    appDir: path.join(__dirname, 'renderer'), bgDir: backgroundsDir(), mediaDir: path.join(store.dir, 'media'),
+    getConfig: () => config,
+    saveConfig: (patch) => { config = { ...config, ...patch }; saveConfig(); tellOperator('phones', phonesInfoSync()); },
+    onCommand: ({ cmd, arg, device }) => {
+      if (cmd === '_seen') { online.add(device.id); const d = (config.devices || []).find((x) => x.id === device.id); if (d) { d.lastSeen = Date.now(); saveConfig(); } tellOperator('phones', phonesInfoSync()); return; }
+      if (cmd === '_left') { online.delete(device.id); tellOperator('phones', phonesInfoSync()); return; }
+      tellOperator('remote-cmd', { cmd, arg, from: { name: device.name, role: device.role } });
+    },
+    log: (...a) => console.log('[server]', ...a),
+  });
+  server.start(config.serverPort || 5050);
+}
+function phonesInfoSync() {
+  const addrs = server ? server.addresses() : [];
+  return {
+    on: !!config.serverOn, port: config.serverPort || 5050, error: server && server.error, addresses: addrs,
+    pin: config.phonePin, allowNew: config.phonesAllowNew, obsLyrics: config.obsLyrics, obsMain: config.obsMain,
+    devices: (config.devices || []).map((d) => ({ id: d.id, name: d.name, role: d.role, lastSeen: d.lastSeen, online: online.has(d.id) })),
+    followLeader: config.followLeader, leaderReady: !!(config.firebase && config.firebase.room),
+  };
+}
+ipcMain.handle('phones-info', async () => {
+  const info = phonesInfoSync();
+  if (info.addresses[0]) info.qr = await QRCode.toDataURL(info.addresses[0].url + '/r', { margin: 1, width: 360 });
+  return info;
+});
+ipcMain.handle('phones-set', async (e, patch) => {
+  const p = { ...patch };
+  if (p.newPin) { p.phonePin = String(Math.floor(1000 + Math.random() * 9000)); delete p.newPin; }
+  const restart = 'serverOn' in p || ('serverPort' in p && p.serverPort !== config.serverPort);
+  config = { ...config, ...p }; saveConfig();
+  if (restart) startServer();
+  if ('followLeader' in p) setFollow();
+  const info = phonesInfoSync();
+  if (info.addresses[0]) info.qr = await QRCode.toDataURL(info.addresses[0].url + '/r', { margin: 1, width: 360 });
+  return info;
+});
+ipcMain.handle('device-set', (e, { id, role, remove }) => {
+  config.devices = (config.devices || []).filter((d) => !(remove && d.id === id)).map((d) => (d.id === id && role ? { ...d, role } : d));
+  saveConfig();
+  if (server) server.drop(id);   // the phone reconnects with its new role, or is signed out
+  return phonesInfoSync();
+});
+ipcMain.on('remote-state', (e, st) => { if (server) server.setRemoteState(st); });
+ipcMain.handle('copy-text', (e, t) => { require('electron').clipboard.writeText(String(t)); return true; });
+
+function setFollow() {
+  if (!leader) leader = new LeaderFollow((d) => tellOperator('leader', d), (s) => tellOperator('leader-status', s));
+  if (config.followLeader && config.firebase) leader.start(config.firebase); else { leader.stop(); tellOperator('leader-status', { ok: false, message: config.followLeader ? 'Instant leader mode is not set up in GH Song Book.' : '' }); }
+}
+
 ipcMain.handle('reload', () => { if (operator) operator.webContents.reload(); return true; });
 ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); return true; });
 
@@ -494,6 +565,9 @@ app.whenReady().then(() => {
   try { store.dailyBackup(); } catch (e) { /* first run */ }
 
   powerSaveBlocker.start('prevent-display-sleep');
+  if (!config.phonePin) { config.phonePin = String(Math.floor(1000 + Math.random() * 9000)); saveConfig(); }
+  startServer();
+  setFollow();
   createOperator();
   placeOutputs();
 
@@ -509,6 +583,8 @@ app.whenReady().then(() => {
 app.on('second-instance', () => { if (operator) { if (operator.isMinimized()) operator.restore(); operator.focus(); } });
 
 app.on('before-quit', () => {
+  if (server) server.stop();
+  if (leader) leader.stop();
   try { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); } catch (e) { /* ignore */ }
 });
 

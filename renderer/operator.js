@@ -13,7 +13,8 @@ let mode = 'lyrics';          // lyrics | clear | black | logo
 let beforeBlack = 'lyrics', beforeLogo = 'lyrics';
 let practice = false, stopped = false, stageMessage = '', chorusCycle = 0, lastKey = '';
 let bibleVersions = [], loop = null;
-let mediaLib = { folders: [], items: [] }, mFolder = 'All files', cue = null, liveMedia = null, mediaSeq = 0;   // loop = before-service countdown that is running
+let mediaLib = { folders: [], items: [] }, mFolder = 'All files', cue = null, liveMedia = null, mediaSeq = 0;
+let qmsg = null, qmTimer = null, phones = null;   // loop = before-service countdown that is running
 
 /* ---------------- helpers ---------------- */
 
@@ -83,7 +84,7 @@ function send() {
   const sl = liveSlides[liveIdx];
   const nx = liveSlides[liveIdx + 1];
   const pm = mode === 'media' ? 'media' : sl ? mode : (mode === 'lyrics' ? 'clear' : mode);
-  const projector = { mode: pm, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, countdown: loop ? loop.label : '', bg: bgObj(sl), logo: logoObj(), style: styleFor(sl), media: pm === 'media' ? liveMedia : null, textSize: cfg.textSize, transition: cfg.transition };
+  const projector = { mode: pm, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, countdown: loop ? loop.label : '', bg: bgObj(sl), logo: logoObj(), style: styleFor(sl), media: pm === 'media' ? liveMedia : null, message: qmsg, textSize: cfg.textSize, transition: cfg.transition };
   const stage = {
     mode: projector.mode, song: liveSong ? liveSong.title : '', key: liveSong ? keyFor(liveSong) : '',
     part: stopped ? 'Not presenting' : sl ? sl.label : '', rows: sl ? sl.rows : [],
@@ -91,7 +92,7 @@ function send() {
     countdown: loop ? loop.label : '',
     logoMode: (cfg.logo || {}).stage || 'stage', logo: logoObj(),
     media: pm === 'media' && liveMedia ? liveMedia.name : '',
-    message: stageMessage, stopped,
+    message: stageMessage || (qmsg ? `${qmsg.icon || ''} ${qmsg.text}`.trim() : ''), stopped,
   };
   drawPreview($('pvLive'), projector);
   $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
@@ -100,6 +101,22 @@ function send() {
   if (!practice) window.gh.show({ projector, stage, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
   drawChips();
+  publishRemote(projector, pm);
+}
+// what phones see: the open item, its parts, the set list, and what is on the screen
+function publishRemote(projector, pm) {
+  const it = liveSong || song;
+  const list = setEntries();
+  const idx = it && it === liveSong ? liveIdx : -1;
+  const nx = nextSongPreview();
+  window.gh.remoteState({
+    mode: pm, media: liveMedia && liveMedia.name,
+    live: liveSlides[liveIdx] && pm === 'lyrics' ? { lines: projector.bible ? [projector.bible.ref, projector.bible.a.text] : projector.slide ? [projector.slide.heading, ...(projector.slide.details || [])] : projector.lines } : null,
+    item: it ? { key: it.id, title: it.title, sub: it.kind ? it.sub : [it.artist, keyFor(it) && 'Key ' + keyFor(it)].filter(Boolean).join(' · '), slides: (it === liveSong ? liveSlides : slides).map((x) => ({ label: x.label, rows: x.rows })) } : null,
+    liveIdx: idx, next: nx ? nx.label.replace(/^Next: /, '') : '',
+    set: list.map((e) => ({ key: e.key, title: entryTitle(e), tag: e.kind === 'song' ? keyFor(byId(e.id)) : e.kind === 'bible' ? 'Bible' : 'Slide' })),
+    message: qmsg,
+  });
 }
 function entryTitle(e) { return e.kind === 'song' ? (byId(e.id) || {}).title : e.kind === 'bible' ? e.ref : (slideById(e.id) || {}).title; }
 function nextSongPreview() {
@@ -303,6 +320,9 @@ function drawChips() {
   $('sbCard').classList.toggle('ok', !!synced);
   $('sbInfo').textContent = cfg.signedIn ? `${lib.songs.length} songs · updated ${ago(lib.syncedAt)}` : 'Sign in under ⚙ Settings to load your songs';
   $('syncText').textContent = cfg.signedIn ? `Synced ${ago(lib.syncedAt)}` : 'Not signed in';
+  const n = phones ? phones.devices.filter((d) => d.online).length : 0;
+  $('chipPhones').className = 'chip ' + (n ? 'ok' : '');
+  $('chipPhones').lastChild.textContent = n ? `${n} phone${n === 1 ? '' : 's'}` : 'No phones';
 }
 
 /* ---------------- settings ---------------- */
@@ -430,7 +450,8 @@ $('pvSave').onclick = async () => {
     const r = await window.gh.invoke('bible-paste', { abbr, name: nw ? $('pvName').value.trim() || abbr : undefined, ref: $('pvRef').value, text: $('pvText').value, copyright: $('pvCopy').value.trim() });
     bibleVersions = await window.gh.invoke('bible-versions');
   mediaLib = await window.gh.invoke('media-list');
-  applyTheme(); drawMedia(); drawBibleVersions();
+  applyTheme(); drawMedia();
+  phones = await window.gh.invoke('phones-info'); drawBibleVersions();
     $('pasteDlg').close();
     toast(`Saved ${abbr} ${r.ref} (${r.verses.length} verse${r.verses.length === 1 ? '' : 's'}).`);
     if ($('bibMain').value === abbr || $('bibSecond').value === abbr) findVerse(r.ref);
@@ -872,6 +893,97 @@ async function captureKey(e) {
 $('kReset').onclick = async () => { cfg = await window.gh.invoke('set-config', { keys: {} }); listenFor = null; $('kMsg').hidden = false; $('kMsg').textContent = 'All shortcuts are back to the defaults.'; drawKeys(); };
 $('kDone').onclick = () => { listenFor = null; $('keysDlg').close(); };
 
+/* ---------------- quick messages ---------------- */
+
+const QM = [
+  { icon: '🚗', label: 'Parking', hint: 'A car is blocking or has its lights on', tag: 'Plate number', text: (t) => `The owner of the car with plate ${t || '[PLATE]'}, please move your car. It is blocking the gate.` },
+  { icon: '🙋', label: 'Ushers or team', hint: 'Call ushers, sound team or medic', tag: '', text: () => 'Ushers, please come to the back of the hall.' },
+  { icon: '👶', label: 'Nursery', hint: 'Call a parent to the nursery', tag: 'Child number', text: (t) => `Parents of child #${t || '[NUMBER]'}, please come to the nursery.` },
+  { icon: '📱', label: 'Find a person', hint: 'Someone is looking for them', tag: 'Name', text: (t) => `${t || '[NAME]'}, please check your phone or come to the welcome desk.` },
+  { icon: '✏️', label: 'Custom message', hint: 'Type anything you need', tag: '', text: () => '' },
+];
+let qmType = 0;
+const qmLog = [];
+function drawQuick() {
+  $('qmTypes').innerHTML = QM.map((q, i) => `<button class="${i === qmType ? 'sel' : ''}" data-q="${i}"><span style="font-size:18px">${q.icon}</span><span><b>${q.label}</b><br><small class="muted">${q.hint}</small></span></button>`).join('');
+  const q = QM[qmType];
+  $('qmTagRow').hidden = !q.tag; $('qmTagLabel').textContent = q.tag;
+  $('qmText').value = q.text($('qmTag').value.trim());
+  $('qmLog').textContent = qmLog.length ? 'This service: ' + qmLog.slice(-4).map((x) => `${x.kind} ${x.at}`).join(' · ') : '';
+}
+function showQuick(m) {
+  clearTimeout(qmTimer);
+  qmsg = { text: m.text, icon: m.icon || '', pos: m.pos || 'bottom', obs: !!m.obs };
+  qmLog.push({ kind: m.kind || 'Message', at: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) });
+  const secs = m.secs === undefined ? 60 : +m.secs;
+  if (secs > 0) qmTimer = setTimeout(clearQuick, secs * 1000);
+  $('btnQuick').classList.add('on'); send();
+}
+function clearQuick() { clearTimeout(qmTimer); qmsg = null; $('btnQuick').classList.remove('on'); send(); }
+function openQuick() { $('qmTag').value = ''; drawQuick(); $('quickDlg').showModal(); }
+$('btnQuick').onclick = openQuick;
+$('qmTypes').onclick = (e) => { const b = e.target.closest('[data-q]'); if (b) { qmType = +b.dataset.q; $('qmTag').value = ''; drawQuick(); } };
+$('qmTag').oninput = () => { $('qmText').value = QM[qmType].text($('qmTag').value.trim()); };
+$('qmCancel').onclick = () => $('quickDlg').close();
+$('qmShow').onclick = () => { const text = $('qmText').value.trim(); if (!text) return; showQuick({ text, icon: QM[qmType].icon, kind: QM[qmType].label, pos: $('qmPos').value, secs: $('qmFor').value, obs: $('qmObs').checked }); $('quickDlg').close(); };
+$('qmClear').onclick = () => { clearQuick(); $('quickDlg').close(); };
+
+/* ---------------- phones, OBS and the worship leader ---------------- */
+
+async function drawPhones(info) {
+  phones = info || await window.gh.invoke('phones-info');
+  const a = phones.addresses[0];
+  $('phQr').src = phones.qr || ''; $('phQr').hidden = !phones.qr;
+  $('phAddr').textContent = a ? a.url.replace('http://', '') + '/r' : 'No network found';
+  $('phPin').innerHTML = String(phones.pin || '').split('').map((d) => `<span>${d}</span>`).join('');
+  $('phAllow').checked = !!phones.allowNew;
+  $('phObsLyrics').checked = !!phones.obsLyrics; $('phObsMain').checked = !!phones.obsMain;
+  $('phObsL').textContent = a ? a.url + '/broadcast' : '—'; $('phObsM').textContent = a ? a.url + '/projector' : '—';
+  $('phErr').textContent = phones.error || (phones.addresses.length > 1 ? `This computer has ${phones.addresses.length} network connections; if a link doesn't open, try: ${phones.addresses.slice(1).map((x) => x.url.replace('http://', '')).join(', ')}` : '');
+  $('phDevices').innerHTML = phones.devices.length ? phones.devices.map((d) => `<li><span class="on${d.online ? ' y' : ''}" title="${d.online ? 'Connected now' : 'Not connected'}"></span><span class="t"><b>${esc(d.name)}</b><small>${d.online ? 'Connected now' : 'Last seen ' + ago(d.lastSeen)}</small></span>
+    <select data-dev="${esc(d.id)}" aria-label="Role for ${esc(d.name)}">${[['remote', 'Remote'], ['leader', 'Worship leader'], ['speaker', 'Speaker'], ['stage', 'Stage view'], ['nursery', 'Messages']].map(([v, l]) => `<option value="${v}"${d.role === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <button data-rmdev="${esc(d.id)}">Remove</button></li>`).join('') : '<li class="muted small">No phones yet. Scan the QR code with a phone on the church Wi-Fi.</li>';
+  $('phFollow').checked = !!phones.followLeader;
+  $('phFollowNote').textContent = phones.leaderReady ? 'When a Leader uses Lead mode in GH Song Book, the projector moves to the same song and part.' : 'Instant leader mode is not set up in GH Song Book yet (an Admin does it in GH Song Book Settings).';
+  drawChips();
+}
+async function phonesSet(patch) { await drawPhones(await window.gh.invoke('phones-set', patch)); }
+$('btnPhones').onclick = async () => { $('settings').close(); await drawPhones(); $('phonesDlg').showModal(); };
+$('phDone').onclick = () => $('phonesDlg').close();
+$('phNewPin').onclick = () => phonesSet({ newPin: true });
+$('phAllow').onchange = () => phonesSet({ phonesAllowNew: $('phAllow').checked });
+$('phObsLyrics').onchange = () => phonesSet({ obsLyrics: $('phObsLyrics').checked });
+$('phObsMain').onchange = () => phonesSet({ obsMain: $('phObsMain').checked });
+$('phFollow').onchange = () => phonesSet({ followLeader: $('phFollow').checked });
+$('phonesDlg').addEventListener('click', (e) => { const c = e.target.closest('[data-copy]'); if (c) { window.gh.invoke('copy-text', $(c.dataset.copy).textContent); toast('Link copied.'); } });
+$('phDevices').addEventListener('change', async (e) => { const s = e.target.closest('[data-dev]'); if (s) drawPhones(await window.gh.invoke('device-set', { id: s.dataset.dev, role: s.value })); });
+$('phDevices').addEventListener('click', async (e) => { const b = e.target.closest('[data-rmdev]'); if (b && confirm('Remove this phone? It will need the PIN to connect again.')) drawPhones(await window.gh.invoke('device-set', { id: b.dataset.rmdev, remove: true })); });
+window.gh.on('phones', (info) => { phones = { ...(phones || {}), ...info }; if ($('phonesDlg').open) drawPhones({ ...info, qr: phones.qr }); else drawChips(); });
+
+// commands from phones
+window.gh.on('remote-cmd', async ({ cmd, arg, from }) => {
+  if (cmd === 'next') next();
+  else if (cmd === 'prev') prev();
+  else if (cmd === 'goto') { const it = liveSong || song; if (it && it !== song) openSong(it); goLive(+arg); }
+  else if (cmd === 'open') { const e = setEntries().find((x) => x.key === arg); if (e) { await openEntry(e); goLive(0); } }
+  else if (cmd === 'clear' || cmd === 'black' || cmd === 'logo') setMode(cmd);
+  else if (cmd === 'message' && arg && arg.text) { showQuick({ text: String(arg.text).slice(0, 300), icon: arg.icon, kind: arg.kind, pos: 'bottom', secs: 60, obs: false }); toast(`Message from ${from.name}: ${String(arg.text).slice(0, 60)}`); }
+  else if (cmd === 'clearMessage') clearQuick();
+});
+
+// the worship leader in GH Song Book moved to a song or part
+window.gh.on('leader', async (d) => {
+  if (!cfg.followLeader && !(phones && phones.followLeader)) return;
+  const s = byId(String(d.song)); if (!s) return;
+  if (!song || song.id !== s.id) openSong(s);
+  const want = String(d.sec || '').toLowerCase();
+  let i = slides.findIndex((x) => x.first && x.part.toLowerCase() === want);
+  if (i < 0) i = 0;
+  if (liveSong === song && liveSlides[liveIdx] && liveSlides[liveIdx].part.toLowerCase() === want) return;   // already there
+  goLive(i);
+});
+window.gh.on('leader-status', (st) => { $('chipLeader').hidden = !st.message; $('chipLeader').className = 'chip ' + (st.ok ? 'ok' : 'warn'); $('chipLeader').lastChild.textContent = st.ok ? 'Following leader' : st.message; });
+
 /* ---------------- import and export ---------------- */
 
 let ieRows = [];
@@ -1097,6 +1209,8 @@ const ACTIONS = [
   ['MEDIA AND MESSAGES', 'cueGo', 'Go live with what is in Next', ['Enter'], () => goLiveCue()],
   ['MEDIA AND MESSAGES', 'cueRemove', 'Remove from Next', ['Backspace'], () => setCue(null)],
   ['MEDIA AND MESSAGES', 'mediaPause', 'Pause or play the live video', ['K'], () => mediaCmd('toggle')],
+  ['MEDIA AND MESSAGES', 'quick', 'Quick message', ['M'], () => openQuick()],
+  ['MEDIA AND MESSAGES', 'quickClear', 'Clear the quick message', ['Shift+M'], () => clearQuick()],
 ];
 function comboOf(e) {
   let k = e.key === ' ' ? 'Space' : e.key;

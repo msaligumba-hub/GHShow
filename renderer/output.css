@@ -72,3 +72,5 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;cursor
 #logo img,#logo video{max-width:40vw;max-height:60vh;object-fit:contain}
 .stlogo{position:fixed;inset:0;display:grid;place-items:center;background:#000;opacity:0;pointer-events:none;transition:opacity .5s;z-index:40}
 .stlogo.on{opacity:1}.stlogo img,.stlogo video{max-width:50vw;max-height:60vh}
+#msg.top{top:0;bottom:auto;border-top:0;border-bottom:.5vh solid #ffb35c}
+#msg{z-index:30}

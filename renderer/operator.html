@@ -15,11 +15,14 @@
     <span class="chip" id="chipProj"><i></i>Projector</span>
     <span class="chip" id="chipStage"><i></i>Stage</span>
     <span class="chip" id="chipSync"><i></i>GH Song Book</span>
+    <span class="chip" id="chipPhones" title="Phones connected"><i></i>Phones</span>
+    <span class="chip" id="chipLeader" hidden title="The projector follows the worship leader in GH Song Book"><i></i>Following leader</span>
   </div>
   <div id="practiceBar" class="practice" hidden><i></i>Practice mode · the projector and stage are not changing</div>
   <div class="actions">
     <button id="btnPractice" title="Ctrl+P">Practice</button>
     <button id="btnStop" title="Shift+Esc">■ Stop presenting</button>
+    <button id="btnQuick" title="M">📣 Quick message</button>
     <button id="btnLogo" title="L">Logo</button>
     <button id="btnClear" title="Esc">Clear text</button>
     <button id="btnBlack" class="danger" title="Shift+B">Black screen</button>
@@ -144,6 +147,11 @@
     <h3>Presenting</h3>
     <label class="field">When you press Stop presenting, the projector shows
       <select id="stopShows"><option value="logo">The logo</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
+  </section>
+  <section>
+    <h3>OBS and phones</h3>
+    <p class="muted">The OBS computer and phones on the church network connect to this computer.</p>
+    <div class="btnrow"><button id="btnPhones">Connect OBS and phones…</button></div>
   </section>
   <section>
     <h3>Look and feel</h3>
@@ -312,6 +320,55 @@
   <p id="kMsg" class="note" hidden></p>
   <div id="kGroups" class="kgroups"></div>
   <p class="muted small">Click an action, then press the key, clicker button or foot pedal you want. Number keys 1–9 always jump to Verse 1–9. Shortcuts pause while you type in a box.</p>
+</dialog>
+
+<dialog id="phonesDlg" class="wide">
+  <div class="dlghead"><h2>OBS and phones</h2><button id="phDone" class="primary">Done</button></div>
+  <div class="grid2">
+    <div class="phleft">
+      <h3>Connect a phone or tablet</h3>
+      <div class="qrrow"><img id="phQr" alt="QR code to open the remote" width="180" height="180"><div>
+        <p class="muted small">Scan with the phone camera, or type this address:</p>
+        <b id="phAddr" class="addr">—</b>
+        <p class="muted small">PIN</p>
+        <div class="pin" id="phPin"></div>
+        <button id="phNewPin">New PIN</button>
+      </div></div>
+      <label class="check"><input type="checkbox" id="phAllow"> Let new phones connect (turn off once everyone is in)</label>
+      <p class="muted small">Phones must be on the same network as this computer (the main church Wi-Fi, not the guest Wi-Fi). The first time, Windows may ask to allow GH Show through the firewall: click <b>Allow</b>.</p>
+      <h3>OBS (Browser Source)</h3>
+      <div class="obsrow"><label class="check"><input type="checkbox" id="phObsLyrics"> Lyrics only, see-through</label><code id="phObsL"></code><button data-copy="phObsL">Copy</button></div>
+      <div class="obsrow"><label class="check"><input type="checkbox" id="phObsMain"> Main screen view</label><code id="phObsM"></code><button data-copy="phObsM">Copy</button></div>
+      <p class="muted small">In OBS on the other computer: <b>+ → Browser</b>, paste a link, set width 1920 and height 1080.</p>
+      <p id="phErr" class="err"></p>
+    </div>
+    <div>
+      <h3>Connected</h3>
+      <ul id="phDevices" class="devs"></ul>
+      <div class="roles">
+        <p><b>Remote</b> · next, back, set list, clear, black, logo, quick messages</p>
+        <p><b>Worship leader</b> · words and chords; tap a part to show it</p>
+        <p><b>Speaker</b> · only next and back, for sermon slides</p>
+        <p><b>Stage view</b> · the band's stage screen on a tablet</p>
+        <p><b>Messages</b> · only quick messages (ushers, nursery)</p>
+      </div>
+      <h3>Worship leader in GH Song Book</h3>
+      <label class="check"><input type="checkbox" id="phFollow"> The projector follows the worship leader (instant leader mode)</label>
+      <p id="phFollowNote" class="muted small"></p>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="quickDlg">
+  <div class="dlghead"><h2>Quick message</h2><button id="qmCancel">Cancel</button></div>
+  <div class="qtypes" id="qmTypes"></div>
+  <label class="field" id="qmTagRow"><span id="qmTagLabel">Plate number</span><input id="qmTag"></label>
+  <label class="field">Message · you can edit it<textarea id="qmText" rows="3"></textarea></label>
+  <div class="row2"><label class="field">Where<select id="qmPos"><option value="bottom">Bottom of the screen</option><option value="top">Top of the screen</option></select></label>
+    <label class="field">How long<select id="qmFor"><option value="60">1 minute</option><option value="30">30 seconds</option><option value="120">2 minutes</option><option value="0">Until I clear it</option></select></label></div>
+  <label class="check"><input type="checkbox" id="qmObs"> Also show on the OBS livestream</label>
+  <div class="btnrow" style="margin-top:10px"><button id="qmShow" class="primary">Show message</button><button id="qmClear">Clear message</button></div>
+  <p class="muted small" id="qmLog"></p>
 </dialog>
 
 <dialog id="recovery">

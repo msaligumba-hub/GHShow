@@ -119,7 +119,8 @@ function showProjector(p) {
     front = next.id;
   }
   const m = $('msg');
-  if (p.message) { m.textContent = p.message; m.hidden = false; } else m.hidden = true;
+  const qm = p.message && typeof p.message === 'object' ? p.message : p.message ? { text: p.message } : null;
+  if (qm) { m.textContent = `${qm.icon || ''}  ${qm.text}`.trim(); m.classList.toggle('top', qm.pos === 'top'); m.hidden = false; } else m.hidden = true;
 }
 
 let bibKey = '', sldKey = '';

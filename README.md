@@ -79,11 +79,19 @@ Verses and slides can be added to a service with **+ Add to this service**; they
 - **Logo**: the church seal or any picture or short video, centered or full screen, and what the stage screen shows.
 - **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License).
 
+## OBS, phones and quick messages
+
+- **OBS on the other computer:** ⚙ Settings → **Connect OBS and phones…** shows two links. In OBS, add a **Browser** source, paste a link, width 1920, height 1080.
+  - `…/broadcast` is the lyrics and Bible verse only, with a see-through background, for the livestream.
+  - `…/projector` is the same picture as the main screen.
+- **Phones and tablets:** scan the QR code (same window) on the church Wi-Fi and type the 4-digit PIN. Give each phone a role: Remote, Worship leader (words and chords), Speaker (next and back only), Stage view, or Messages (quick messages only). Turn off "Let new phones connect" once everyone is in.
+- **Quick message** (header button or **M**): parking, ushers, nursery, find a person, or your own text, at the top or bottom of the projector and on the stage screen, for 30 s to "until I clear it". **Shift+M** clears it.
+- **Follow the worship leader:** if instant leader mode is set up in GH Song Book, tick "The projector follows the worship leader" and the projector moves with the leader's Lead mode.
+- The first time, Windows asks whether GH Show may use the network: click **Allow** (private networks).
+
 ## Built so far
 
-Operator window · projector · stage screen with chords in the service key · GH Song Book sync · built-in backgrounds · shortcuts · practice mode · crash recovery · daily local backups.
-
-Coming next: Google Drive backup, FreeShow import/export, Bible and slides, media and text styles, OBS links, phone remotes.
+Everything from the plan: operator window, projector, stage screen with chords, GH Song Book sync and set lists, backgrounds and moving backgrounds, shortcuts you can change, practice mode, crash recovery, local and Google Drive backups, FreeShow import and export, Bibles (KJV, ASV, BSB, ADB built in; more with an API.Bible key), slides and countdown, media with cue-first and folders, text styles and templates, themes, logo, OBS links, phone remotes and quick messages.
 
 ## For developers
 

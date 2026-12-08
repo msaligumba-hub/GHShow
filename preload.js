@@ -2,12 +2,13 @@
 'use strict';
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const INVOKE = ['init', 'set-config', 'save-library', 'signin', 'signout', 'sync', 'displays', 'identify', 'open-data-folder', 'clean-exit', 'reload', 'backup-now', 'backup-list', 'backup-pick-folder', 'backup-open-drive', 'backup-restore', 'import-pick', 'import-commit', 'export', 'bible-versions', 'bible-parse', 'bible-get', 'bible-next', 'bible-shown', 'bible-api-list', 'bible-set-online', 'bible-paste', 'bible-prepare', 'media-list', 'media-add', 'media-drop', 'media-folder', 'media-update', 'media-remove'];
-const LISTEN = ['show', 'displays', 'backup-status'];
+const INVOKE = ['init', 'set-config', 'save-library', 'signin', 'signout', 'sync', 'displays', 'identify', 'open-data-folder', 'clean-exit', 'reload', 'backup-now', 'backup-list', 'backup-pick-folder', 'backup-open-drive', 'backup-restore', 'import-pick', 'import-commit', 'export', 'bible-versions', 'bible-parse', 'bible-get', 'bible-next', 'bible-shown', 'bible-api-list', 'bible-set-online', 'bible-paste', 'bible-prepare', 'media-list', 'media-add', 'media-drop', 'media-folder', 'media-update', 'media-remove', 'phones-info', 'phones-set', 'device-set', 'copy-text'];
+const LISTEN = ['show', 'displays', 'backup-status', 'phones', 'remote-cmd', 'leader', 'leader-status'];
 
 contextBridge.exposeInMainWorld('gh', {
   invoke: (ch, data) => { if (!INVOKE.includes(ch)) throw new Error('blocked: ' + ch); return ipcRenderer.invoke(ch, data); },
   show: (payload) => ipcRenderer.send('show', payload),
+  remoteState: (st) => ipcRenderer.send('remote-state', st),
   // file paths for drag-and-drop into the Media tab
   pathFor: (file) => { try { return webUtils.getPathForFile(file); } catch (e) { return ''; } },
   on: (ch, fn) => { if (!LISTEN.includes(ch)) throw new Error('blocked: ' + ch); ipcRenderer.on(ch, (e, data) => fn(data)); },

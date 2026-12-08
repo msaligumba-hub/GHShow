@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GH Show · lyrics for OBS</title>
+<link rel="stylesheet" href="/app/fonts/fonts.css">
+<style>
+  /* see-through, so OBS puts the words over the camera */
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Inter,"Segoe UI",Arial,sans-serif}
+  .band{position:fixed;left:4vw;right:4vw;bottom:5vh;padding:2.2vh 3vw;border-radius:1.4vh;background:rgba(8,10,14,.72);color:#fff;
+    display:flex;flex-direction:column;align-items:center;gap:.6vh;text-align:center;font-weight:700;font-size:4.6vh;line-height:1.25;
+    opacity:0;transform:translateY(1vh);transition:opacity .4s ease,transform .4s ease}
+  .band.on{opacity:1;transform:none}
+  .band small{font-size:2.6vh;color:#ffd39c;font-weight:700}
+  .band .v{font-weight:600}
+  .msg{position:fixed;left:0;right:0;top:0;padding:1.6vh 3vw;background:rgba(8,10,14,.85);border-bottom:.5vh solid #ffb35c;color:#fff;font-size:3.4vh;font-weight:600;text-align:center;opacity:0;transition:opacity .3s}
+  .msg.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="band" id="band"></div>
+<div class="msg" id="msg"></div>
+<script>
+  const band = document.getElementById('band'), msg = document.getElementById('msg');
+  const es = new EventSource('/events?role=broadcast');
+  let last = '';
+  es.addEventListener('show', (e) => {
+    const p = JSON.parse(e.data);
+    let html = '';
+    const t = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+    if (p.mode === 'lyrics') {
+      if (p.bible) html = `<small>${t(p.bible.ref)} · ${t(p.bible.a.abbr)}</small><span class="v">${t(p.bible.a.text)}</span>`;
+      else if (p.slide) html = `<span>${t(p.slide.heading || '')}</span>`;
+      else html = (p.lines || []).map((l) => `<span>${t(l)}</span>`).join('');
+    }
+    if (p.style && p.style.font) band.style.fontFamily = `"${p.style.font}", Inter, sans-serif`;
+    if (html !== last) {
+      last = html;
+      band.classList.remove('on');
+      setTimeout(() => { band.innerHTML = html; if (html) band.classList.add('on'); }, html ? 180 : 0);
+    }
+    const m = p.message && p.message.obs ? p.message.text : '';
+    msg.textContent = m; msg.classList.toggle('on', !!m);
+  });
+</script>
+</body>
+</html>
