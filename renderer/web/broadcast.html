@@ -6,43 +6,73 @@
 <title>GH Show · lyrics for OBS</title>
 <link rel="stylesheet" href="/app/fonts/fonts.css">
 <style>
-  /* see-through, so OBS puts the words over the camera */
+  /* see-through, so OBS puts the words over the camera. The look comes from
+     GH Show → OBS and phones → OBS lower third, not from the projector's text style. */
   html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Inter,"Segoe UI",Arial,sans-serif}
-  .band{position:fixed;left:4vw;right:4vw;bottom:5vh;padding:2.2vh 3vw;border-radius:1.4vh;background:rgba(8,10,14,.72);color:#fff;
-    display:flex;flex-direction:column;align-items:center;gap:.6vh;text-align:center;font-weight:700;font-size:4.6vh;line-height:1.25;
-    opacity:0;transform:translateY(1vh);transition:opacity .4s ease,transform .4s ease}
+  body.checker{background:repeating-conic-gradient(#2a2f38 0 25%,#1d2128 0 50%) 0 0/40px 40px}
+  .band{position:fixed;left:4vw;right:4vw;bottom:5vh;padding:2.2vh 3vw;border-radius:1.4vh;color:#fff;
+    display:flex;flex-direction:column;align-items:center;gap:.5vh;text-align:center;font-weight:700;line-height:1.25;
+    opacity:0;transform:translateY(1vh);transition:opacity .35s ease,transform .35s ease}
+  .band.top{bottom:auto;top:5vh;transform:translateY(-1vh)}
   .band.on{opacity:1;transform:none}
-  .band small{font-size:2.6vh;color:#ffd39c;font-weight:700}
-  .band .v{font-weight:600}
+  .band span{display:block;text-wrap:balance}
+  .band small{font-size:.58em;color:#ffd39c;font-weight:700}
   .msg{position:fixed;left:0;right:0;top:0;padding:1.6vh 3vw;background:rgba(8,10,14,.85);border-bottom:.5vh solid #ffb35c;color:#fff;font-size:3.4vh;font-weight:600;text-align:center;opacity:0;transition:opacity .3s}
   .msg.on{opacity:1}
+  .band.top ~ .msg{top:auto;bottom:0;border-bottom:0;border-top:.5vh solid #ffb35c}
 </style>
 </head>
 <body>
 <div class="band" id="band"></div>
 <div class="msg" id="msg"></div>
 <script>
+  const q = new URLSearchParams(location.search), sample = q.get('sample') === '1';
+  if (q.get('checker') === '1') document.body.classList.add('checker');
   const band = document.getElementById('band'), msg = document.getElementById('msg');
-  const es = new EventSource('/events?role=broadcast');
+  const t = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const hex = (h, a) => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(h || ''); return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : `rgba(8,10,14,${a})`; };
+  function look(st) {
+    st = st || {};
+    const px = +st.px || 46;
+    band.style.fontSize = (px / 10.8) + 'vh';
+    band.style.fontFamily = `"${st.font || 'Inter'}", Inter, "Segoe UI", sans-serif`;
+    band.style.fontWeight = { Regular: 500, Bold: 700, Extra: 900 }[st.weight] || 700;
+    band.style.color = st.color || '#fff';
+    band.style.textTransform = st.caps ? 'uppercase' : 'none';
+    const a = Math.max(0, Math.min(100, st.bandOpacity == null ? 72 : +st.bandOpacity)) / 100;
+    band.style.background = st.band === 'None' ? 'transparent' : st.band === 'Fade' ? `linear-gradient(to ${st.pos === 'Top' ? 'bottom' : 'top'}, ${hex(st.bandColor, a)}, ${hex(st.bandColor, 0)})` : hex(st.bandColor, a);
+    band.style.textShadow = st.band === 'None' || st.band === 'Fade' ? '0 .2vh .6vh rgba(0,0,0,.9), 0 0 1.4vh rgba(0,0,0,.6)' : 'none';
+    band.style.borderRadius = st.band === 'Fade' || st.full ? '0' : '1.4vh';
+    const m = (st.margin == null ? 5 : +st.margin) + 'vh';
+    band.classList.toggle('top', st.pos === 'Top');
+    band.style.bottom = st.pos === 'Top' ? 'auto' : m; band.style.top = st.pos === 'Top' ? m : 'auto';
+    band.style.left = band.style.right = st.full ? '0' : '4vw';
+    if (st.full || st.band === 'Fade') { band.style.bottom = st.pos === 'Top' ? 'auto' : '0'; band.style.top = st.pos === 'Top' ? '0' : 'auto'; band.style.padding = `${st.pos === 'Top' ? m : '3vh'} 5vw ${st.pos === 'Top' ? '3vh' : m}`; } else band.style.padding = '2.2vh 3vw';
+    const al = st.align || 'Center';
+    band.style.alignItems = { Left: 'flex-start', Center: 'center', Right: 'flex-end' }[al]; band.style.textAlign = al.toLowerCase();
+  }
   let last = '';
-  es.addEventListener('show', (e) => {
-    const p = JSON.parse(e.data);
+  function show(p) {
+    look(p.style);
+    const st = p.style || {};
     let html = '';
-    const t = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    if (p.mode === 'lyrics') {
-      if (p.bible) html = `<small>${t(p.bible.ref)} · ${t(p.bible.a.abbr)}</small><span class="v">${t(p.bible.a.text)}</span>`;
-      else if (p.slide) html = `<span>${t(p.slide.heading || '')}</span>`;
+    if (p.on) {
+      if (p.bible) html = `${st.showRef === false ? '' : `<small>${t(p.bible.ref)} · ${t(p.bible.a.abbr)}</small>`}<span>${t(p.bible.a.text)}</span>`;
+      else if (p.slide) html = st.showSlides === false ? '' : `<span>${t(p.slide.heading || '')}</span>`;
       else html = (p.lines || []).map((l) => `<span>${t(l)}</span>`).join('');
     }
-    if (p.style && p.style.font) band.style.fontFamily = `"${p.style.font}", Inter, sans-serif`;
+    if (!html && sample) html = '<span>Amazing grace! How sweet the sound</span><span>That saved a wretch like me!</span>';
     if (html !== last) {
       last = html;
       band.classList.remove('on');
-      setTimeout(() => { band.innerHTML = html; if (html) band.classList.add('on'); }, html ? 180 : 0);
+      setTimeout(() => { band.innerHTML = html; if (html) band.classList.add('on'); }, html && !sample ? 160 : 0);
     }
-    const m = p.message && p.message.obs ? p.message.text : '';
+    const m = p.message ? `${p.message.icon || ''} ${p.message.text}`.trim() : '';
     msg.textContent = m; msg.classList.toggle('on', !!m);
-  });
+  }
+  const es = new EventSource('/events?role=broadcast');
+  es.addEventListener('show', (e) => show(JSON.parse(e.data)));
+  if (sample) show({ on: false });
 </script>
 </body>
 </html>

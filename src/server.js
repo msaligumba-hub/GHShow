@@ -61,7 +61,7 @@ class ShowServer {
     const msg = `event: ${event}\ndata: ${JSON.stringify(this.webify(data))}\n\n`;
     for (const c of this.clients) if (!filter || filter(c)) c.res.write(msg);
   }
-  show(role, payload) { this.last[role] = payload; this.push('show', payload, (c) => c.role === role || (role === 'projector' && c.role === 'broadcast')); }
+  show(role, payload) { this.last[role] = payload; this.push('show', payload, (c) => c.role === role); }
   setRemoteState(st) { this.remoteState = st; this.push('state', st, (c) => !!c.device); }
   drop(id) { for (const c of [...this.clients]) if (c.device && c.device.id === id) { try { c.res.end(); } catch (e) { /* closed */ } this.clients.delete(c); } }
   connected() { return [...this.clients].filter((c) => c.device).map((c) => c.device.id); }
@@ -92,7 +92,7 @@ class ShowServer {
     }
     if (p === '/events') {
       const role = ['projector', 'stage', 'broadcast'].includes(u.searchParams.get('role')) ? u.searchParams.get('role') : 'projector';
-      return this.stream(req, res, { role }, () => { if (this.last[role === 'broadcast' ? 'projector' : role]) res.write(`event: show\ndata: ${JSON.stringify(this.webify(this.last[role === 'broadcast' ? 'projector' : role]))}\n\n`); });
+      return this.stream(req, res, { role }, () => { if (this.last[role]) res.write(`event: show\ndata: ${JSON.stringify(this.webify(this.last[role]))}\n\n`); });
     }
     if (p.startsWith('/app/')) return this.file(res, path.join(this.appDir, p.slice(5)), this.appDir);
     if (p.startsWith('/bg/')) return this.file(res, path.join(this.bgDir, p.slice(4)), this.bgDir);

@@ -99,7 +99,11 @@ function send() {
   $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'facebook' ? 'Facebook' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
   $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || isOnline(liveMedia)));
   if (pm === 'media' && liveMedia) { $('mediaName').textContent = liveMedia.name; $('mPlay').textContent = liveMedia.state === 'play' ? 'Pause' : 'Play'; }
-  if (!practice) window.gh.show({ projector, stage, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
+  // the OBS lower third: lyrics only, with its own look
+  const obs = cfg.obsStyle || {};
+  const obsOn = !!sl && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
+  const broadcast = { on: obsOn, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, message: qmsg && qmsg.obs ? qmsg : null, style: obs };
+  if (!practice) window.gh.show({ projector, stage, broadcast, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
   drawChips();
   publishRemote(projector, pm);
@@ -1114,6 +1118,56 @@ $('updInstall').onclick = installUpdate;
 $('chipUpdate').onclick = installUpdate;
 $('updAuto').onchange = async () => { cfg = await window.gh.invoke('set-config', { autoUpdate: $('updAuto').checked }); };
 
+/* ---------------- OBS lower third ---------------- */
+
+const OB_DEF = { font: 'Inter', px: 46, weight: 'Bold', color: '#ffffff', caps: false, band: 'Box', bandColor: '#080a0e', bandOpacity: 72, pos: 'Bottom', align: 'Center', margin: 5, full: false, showRef: true, showSlides: true, keepOnBlack: true };
+let obSaveT = null;
+function obStyle() { return { ...OB_DEF, ...(cfg.obsStyle || {}) }; }
+async function obSet(patch) {
+  cfg.obsStyle = { ...obStyle(), ...patch };
+  drawObs(); send();   // the preview and OBS change right away
+  clearTimeout(obSaveT); obSaveT = setTimeout(async () => { cfg = await window.gh.invoke('set-config', { obsStyle: cfg.obsStyle }); }, 400);
+}
+function drawObs() {
+  const st = obStyle();
+  const seg = (host, opts, key) => { $(host).innerHTML = opts.map(([v, l]) => `<button class="${st[key] === v ? 'on' : ''}" data-ok="${key}" data-ov="${v}">${l}</button>`).join(''); };
+  seg('obWeight', [['Regular', 'Regular'], ['Bold', 'Bold'], ['Extra', 'Extra']], 'weight');
+  seg('obBand', [['Box', 'Box'], ['Fade', 'Fade'], ['None', 'No band']], 'band');
+  seg('obPos', [['Bottom', 'Bottom'], ['Top', 'Top']], 'pos');
+  seg('obAlign', [['Left', 'Left'], ['Center', 'Center'], ['Right', 'Right']], 'align');
+  if (document.activeElement !== $('obPx')) $('obPx').value = st.px;
+  $('obBandColor').value = st.bandColor; $('obOpacity').value = st.bandOpacity; $('obMargin').value = st.margin;
+  $('obFull').checked = !!st.full; $('obKeep').checked = st.keepOnBlack !== false; $('obRef').checked = st.showRef !== false; $('obSlides').checked = st.showSlides !== false;
+  $('obColors').innerHTML = [['White', '#ffffff'], ['Cream', '#fff1c9'], ['Gold', '#ffcf6b'], ['Sky', '#bfe3ff']].map(([n, h]) => `<button data-obcolor="${h}" title="${n}" aria-label="${n}" style="width:36px;height:36px;padding:0;border-radius:50%;background:${h};border:3px solid ${st.color === h ? 'var(--accent)' : 'var(--line)'}"></button>`).join('') + `<button data-obcaps="1" class="${st.caps ? 'on' : ''}">ALL CAPS</button>`;
+  const fonts = [...new Set([...(cfg.favoriteFonts || []), ...BUNDLED_FONTS, st.font, ...(sysFonts || [])])];
+  if ($('obFont').options.length !== fonts.length) $('obFont').innerHTML = fonts.map((f) => `<option>${esc(f)}</option>`).join('');
+  $('obFont').value = st.font;
+}
+function sizeObPrev() { const box = $('obPrev').parentElement; $('obPrev').style.transform = `scale(${box.clientWidth / 1920})`; }
+async function openObs() {
+  const port = (phones && phones.port) || 5050;
+  $('obPrev').src = `http://127.0.0.1:${port}/broadcast?sample=1&checker=1`;
+  drawObs(); $('obsDlg').showModal(); requestAnimationFrame(sizeObPrev);
+  await loadFonts(); drawObs();
+}
+window.addEventListener('resize', () => { if ($('obsDlg').open) sizeObPrev(); });
+$('btnObsLook').onclick = () => { $('phonesDlg').close(); openObs(); };
+$('obDone').onclick = () => { $('obsDlg').close(); $('obPrev').src = 'about:blank'; };
+$('obsDlg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ok]'); if (b) return obSet({ [b.dataset.ok]: b.dataset.ov });
+  const c = e.target.closest('[data-obcolor]'); if (c) return obSet({ color: c.dataset.obcolor });
+  if (e.target.closest('[data-obcaps]')) obSet({ caps: !obStyle().caps });
+});
+$('obPx').oninput = () => { const v = Math.round(+$('obPx').value); if (v >= 20 && v <= 200) obSet({ px: v }); };
+$('obFont').onchange = () => obSet({ font: $('obFont').value });
+$('obBandColor').oninput = () => obSet({ bandColor: $('obBandColor').value });
+$('obOpacity').oninput = () => obSet({ bandOpacity: +$('obOpacity').value });
+$('obMargin').oninput = () => obSet({ margin: +$('obMargin').value });
+$('obFull').onchange = () => obSet({ full: $('obFull').checked });
+$('obKeep').onchange = () => obSet({ keepOnBlack: $('obKeep').checked });
+$('obRef').onchange = () => obSet({ showRef: $('obRef').checked });
+$('obSlides').onchange = () => obSet({ showSlides: $('obSlides').checked });
+
 /* ---------------- quick messages ---------------- */
 
 const QM = [
@@ -1170,6 +1224,7 @@ async function drawPhones(info) {
 }
 async function phonesSet(patch) { await drawPhones(await window.gh.invoke('phones-set', patch)); }
 $('btnPhones').onclick = async () => { $('settings').close(); await drawPhones(); $('phonesDlg').showModal(); };
+$('btnObsPhones').onclick = async () => { await drawPhones(); $('phonesDlg').showModal(); };
 $('phDone').onclick = () => $('phonesDlg').close();
 $('phNewPin').onclick = () => phonesSet({ newPin: true });
 $('phAllow').onchange = () => phonesSet({ phonesAllowNew: $('phAllow').checked });

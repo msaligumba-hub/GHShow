@@ -22,6 +22,7 @@
   <div id="practiceBar" class="practice" hidden><i></i>Practice mode · the projector and stage are not changing</div>
   <div class="actions">
     <button id="btnPractice" title="Ctrl+P">Practice</button>
+    <button id="btnObsPhones" title="OBS links, the OBS lower third, and phones">📡 OBS and phones</button>
     <button id="btnQuick" title="M">📣 Quick message</button>
     <button id="btnLogo" title="L">Logo</button>
     <button id="btnClear" title="Esc">Clear text</button>
@@ -368,6 +369,7 @@
       <div class="obsrow"><label class="check"><input type="checkbox" id="phObsLyrics"> Lyrics only, see-through</label><code id="phObsL"></code><button data-copy="phObsL">Copy</button></div>
       <div class="obsrow"><label class="check"><input type="checkbox" id="phObsMain"> Main screen view</label><code id="phObsM"></code><button data-copy="phObsM">Copy</button></div>
       <p class="muted small">In OBS on the other computer: <b>+ → Browser</b>, paste a link, set width 1920 and height 1080.</p>
+      <button id="btnObsLook">OBS lower third look…</button>
       <p id="phErr" class="err"></p>
     </div>
     <div>
@@ -400,6 +402,32 @@
   <div class="dlghead"><h2>Show this after Stop presenting</h2><button id="spCancel">Cancel</button></div>
   <p class="muted small">Pictures and videos from the Media tab. Add your own there first (for example a "Thank you for worshipping with us" slide or a looping video).</p>
   <div id="spGrid" class="mgrid spgrid"></div>
+</dialog>
+
+<dialog id="obsDlg" class="wide">
+  <div class="dlghead"><h2>OBS lower third</h2><button id="obDone" class="primary">Done</button></div>
+  <p class="muted small">This is only for the livestream (the "Lyrics only" OBS link). Changing the projector's templates or text style never changes it.</p>
+  <div class="grid2">
+    <div>
+      <div class="obsprev"><iframe id="obPrev" title="OBS lower third preview"></iframe></div>
+      <p class="muted small">Preview over a checkered background (see-through in OBS). It shows what is live now, or sample words.</p>
+      <label class="check"><input type="checkbox" id="obKeep"> Keep the words on OBS when the projector shows black or the logo</label>
+      <label class="check"><input type="checkbox" id="obRef"> Show the Bible reference above verses</label>
+      <label class="check"><input type="checkbox" id="obSlides"> Show slide headings (announcements)</label>
+    </div>
+    <div class="stctl">
+      <h3>Size</h3><label class="field inl"><input type="number" id="obPx" min="20" max="200" style="width:90px"> <span class="muted small">46 is a good start · on a 1080p stream</span></label>
+      <h3>Font</h3><select id="obFont"></select><p class="muted small">Inter, Montserrat, Merriweather and Space Grotesk always work. Any other font must also be installed on the OBS computer.</p>
+      <h3>Boldness</h3><div class="seg" id="obWeight"></div>
+      <h3>Band behind the words</h3><div class="seg" id="obBand"></div>
+      <div class="btnrow"><label class="field inl">Band color <input type="color" id="obBandColor"></label><label class="field inl">See-through <input type="range" id="obOpacity" min="0" max="100" step="5"></label></div>
+      <label class="check"><input type="checkbox" id="obFull"> Band goes edge to edge</label>
+      <h3>Where</h3><div class="seg" id="obPos"></div>
+      <label class="field inl">Distance from the edge <input type="range" id="obMargin" min="0" max="25" step="1"></label>
+      <h3>Line up</h3><div class="seg" id="obAlign"></div>
+      <h3>Text color</h3><div class="btnrow" id="obColors"></div>
+    </div>
+  </div>
 </dialog>
 
 <dialog id="quickDlg">

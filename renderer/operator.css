@@ -270,3 +270,5 @@ html.light .sbcard{background:#eaf1ff;border-color:#c6d6f5}html.light .sbcard sm
 .spgrid{grid-template-columns:repeat(5,minmax(0,1fr));max-height:60vh;overflow:auto}
 button.chip{cursor:pointer;font:inherit}
 .chip.off i{background:#6b7280}.chip.off{opacity:.8;border-style:dashed}
+.obsprev{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid var(--line);min-width:0}.obsprev iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0}
+#obFont{width:100%;min-height:40px}

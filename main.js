@@ -65,6 +65,8 @@ const DEFAULT_CONFIG = {
   serverPort: 5050,
   obsLyrics: true,          // /broadcast: lyrics only, see-through, for OBS
   obsMain: true,            // /projector: the same as the projector screen
+  // the OBS lower third has its own look, so changes to the projector's text style never touch the livestream
+  obsStyle: { font: 'Inter', px: 46, weight: 'Bold', color: '#ffffff', caps: false, band: 'Box', bandColor: '#080a0e', bandOpacity: 72, pos: 'Bottom', align: 'Center', margin: 5, full: false, showRef: true, showSlides: true, keepOnBlack: true },
   phonePin: '',
   phonesAllowNew: true,
   devices: [],              // [{ id, token, name, role, added, lastSeen }]
@@ -247,10 +249,10 @@ ipcMain.handle('init', () => {
 
 ipcMain.on('show', (e, payload) => {
   // payload: { projector: {...}, stage: {...}, position: {...} }
-  for (const role of ['projector', 'stage']) {
+  for (const role of ['projector', 'stage', 'broadcast']) {
     if (!payload[role]) continue;
     lastShow[role] = payload[role];
-    const w = outputs[role];
+    const w = role === 'broadcast' ? null : outputs[role];
     if (w && !w.isDestroyed()) w.webContents.send('show', payload[role]);
     if (server) server.show(role, payload[role]);
   }
