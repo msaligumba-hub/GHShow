@@ -56,6 +56,18 @@ then **Deploy → Manage deployments → ✏️ Edit → Version: New version �
 Imported songs go into GH Song Book for the whole band (Leaders and Admins), or stay on this computer only.
 Export writes a FreeShow `.project`, FreeShow `.show` files, ChordPro or plain text — for this service or all songs.
 
+## Bible and slides
+
+**Bible tab**: type a reference in English or Tagalog (*John 3:16-18*, *Juan 3:16*, *1 Cor 13:4-7*, *Awit 23*), pick a main version and one to show side by side.
+- Built in and offline: **KJV, ASV, BSB** (Berean Standard Bible) and **Ang Dating Biblia (1905)** — all public domain.
+- **NASB, NKJV** and other copyrighted versions come from [API.Bible](https://api.bible) with your own free key (⚙ Settings → Bibles). Verses are kept on this computer for 30 days, as API.Bible's terms allow; **Prepare this service for offline** saves a service's verses ahead of time.
+- **TPT** and other versions that can't be built in: **Paste a verse** — copy from your Bible app; GH Show keeps it and shows the copyright line.
+
+**Slides tab**: welcome, announcement, sermon points, offering… with their own background if you like.
+**Before-service countdown** rotates chosen slides with *Service starts in 4:32* and shows the logo at zero.
+
+Verses and slides can be added to a service with **+ Add to this service**; they stay on this computer.
+
 ## Built so far
 
 Operator window · projector · stage screen with chords in the service key · GH Song Book sync · built-in backgrounds · shortcuts · practice mode · crash recovery · daily local backups.

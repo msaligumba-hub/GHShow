@@ -31,6 +31,8 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="set" aria-selected="true">Set list</button>
       <button role="tab" data-tab="songs" aria-selected="false">Songs</button>
+      <button role="tab" data-tab="bible" aria-selected="false">Bible</button>
+      <button role="tab" data-tab="slides" aria-selected="false">Slides</button>
     </nav>
     <section id="tabSet" class="tab">
       <label class="field">Service
@@ -45,6 +47,19 @@
       <ul id="songList" class="songlist"></ul>
       <p class="muted small" id="songCount"></p>
     </section>
+    <section id="tabBible" class="tab" hidden>
+      <div class="row2"><label class="field">Main<select id="bibMain"></select></label><label class="field">Side by side<select id="bibSecond"></select></label></div>
+      <div class="msgrow"><input id="bibRef" placeholder="e.g. Juan 3:16 or Psalm 23" aria-label="Bible reference"><button id="bibFind" class="primary">Find</button></div>
+      <p id="bibMsg" class="muted small">Type a reference in English or Tagalog: John 3:16-18, Juan 3:16, 1 Cor 13:4-7, Awit 23.</p>
+      <div class="btnrow"><button id="bibNext">Next verse ›</button><button id="bibPaste">Paste a verse…</button></div>
+      <div class="btnrow"><button id="bibPrepare" title="Save the online verses in this service on this computer">Prepare this service for offline</button></div>
+      <p id="bibNote" class="muted small"></p>
+    </section>
+    <section id="tabSlides" class="tab" hidden>
+      <div class="btnrow"><button id="btnNewSlide" class="primary">+ New slide</button><button id="btnLoop">Before-service countdown…</button></div>
+      <ul id="slideList" class="songlist"></ul>
+      <p class="muted small">Words in [BRACKETS] are placeholders for your real dates and titles.</p>
+    </section>
     <footer class="leftfoot">
       <span id="syncText" class="muted small">—</span>
       <button id="btnIE" title="Import or export songs">Import / Export</button>
@@ -55,8 +70,10 @@
   <main class="mid">
     <div class="songhead">
       <div><h1 id="songTitle">Pick a song</h1><p id="songSub" class="muted"></p></div>
+      <button id="itemAdd" hidden>+ Add to this service</button>
       <span class="hint">Space next · 1–9 verse · C chorus · B bridge · Esc clear</span>
     </div>
+    <div id="loopBar" class="loopbar" hidden><span>Before-service countdown · starts in <b id="loopLeft">—</b></span><button id="loopStop">Stop countdown</button></div>
     <div id="cards" class="cards"></div>
     <div class="navrow">
       <button id="btnPrev">‹ Previous</button>
@@ -107,6 +124,15 @@
     <h3>Presenting</h3>
     <label class="field">When you press Stop presenting, the projector shows
       <select id="stopShows"><option value="logo">The logo</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
+  </section>
+  <section>
+    <h3>Bibles</h3>
+    <p class="muted">Built in and offline: KJV, ASV, BSB (Berean Standard Bible) and Ang Dating Biblia (1905). For NASB, NKJV and other copyrighted versions, get a free key at <b>api.bible</b> and paste it here. Those verses need internet the first time, then stay saved on this computer for 30 days.</p>
+    <div class="msgrow"><input id="apiKey" placeholder="API.Bible key" autocomplete="off" aria-label="API.Bible key"><button id="apiFind">Find my Bibles</button></div>
+    <p id="apiMsg" class="muted small"></p>
+    <p id="apiChosen" class="small"></p>
+    <div id="apiList" class="apilist"></div>
+    <div class="btnrow"><button id="apiSave" class="primary" hidden>Use the ticked versions</button></div>
   </section>
   <section>
     <h3>Backups</h3>
@@ -173,6 +199,36 @@
       <p class="muted small">Restoring first saves a copy of what is on this computer now, so it can be undone.</p>
     </div>
   </div>
+</dialog>
+
+<dialog id="pasteDlg">
+  <div class="dlghead"><h2>Paste a verse</h2><button id="pvCancel">Cancel</button></div>
+  <p class="muted">For versions that can't be built in, such as The Passion Translation: copy the verses from the YouVersion app or your Bible app and paste them here. GH Show keeps them, so verses you use often are always ready.</p>
+  <div class="row2"><label class="field">Version<select id="pvVersion"></select></label><label class="field">Reference<input id="pvRef" placeholder="John 3:16-17"></label></div>
+  <div id="pvNewRow" class="row2" hidden><label class="field">Short name<input id="pvAbbr" placeholder="MSG"></label><label class="field">Full name<input id="pvName" placeholder="The Message"></label></div>
+  <label class="field">Verse text (keep the verse numbers if there are several)<textarea id="pvText" rows="6" placeholder="16 For God so loved the world… 17 For God did not send…"></textarea></label>
+  <label class="field">Copyright line shown under the verse<textarea id="pvCopy" rows="2"></textarea></label>
+  <p id="pvErr" class="err"></p>
+  <div class="btnrow"><button id="pvSave" class="primary">Save verse</button></div>
+</dialog>
+
+<dialog id="slideDlg">
+  <div class="dlghead"><h2>Slide</h2><button id="sdCancel">Cancel</button></div>
+  <div class="row2"><label class="field">Name<input id="sdTitle" placeholder="Youth Camp 2027"></label>
+    <label class="field">Start from<select id="sdTemplate"><option value="">—</option><option value="welcome">Welcome</option><option value="announcement">Announcement</option><option value="points">Sermon points</option><option value="offering">Offering</option><option value="silence">Phones on silent</option></select></label></div>
+  <div id="sdPages" class="pages"></div>
+  <div class="btnrow"><button id="sdAddPage">+ Add page</button></div>
+  <label class="field">Background<select id="sdBg"></select></label>
+  <div class="btnrow" style="margin-top:12px"><button id="sdSave" class="primary">Save slide</button><button id="sdDelete" class="danger">Delete</button></div>
+</dialog>
+
+<dialog id="loopDlg">
+  <div class="dlghead"><h2>Before-service countdown</h2><button id="lpCancel">Cancel</button></div>
+  <p class="muted">Your slides rotate on the projector with "Service starts in" in the corner. At zero, the logo shows and GH Show waits for you.</p>
+  <h3>Slides to show</h3>
+  <div id="lpList" class="apilist"></div>
+  <div class="row2"><label class="field">Service starts at<input id="lpTime" type="time"></label><label class="field">Seconds per slide<input id="lpSecs" type="number" min="3" max="120" value="8"></label></div>
+  <div class="btnrow" style="margin-top:12px"><button id="lpStart" class="primary">Start countdown</button></div>
 </dialog>
 
 <dialog id="recovery">

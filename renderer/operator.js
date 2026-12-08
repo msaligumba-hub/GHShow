@@ -12,6 +12,7 @@ let liveSong = null, liveSlides = [], liveIdx = -1;
 let mode = 'lyrics';          // lyrics | clear | black | logo
 let beforeBlack = 'lyrics', beforeLogo = 'lyrics';
 let practice = false, stopped = false, stageMessage = '', chorusCycle = 0, lastKey = '';
+let bibleVersions = [], loop = null;   // loop = before-service countdown that is running
 
 /* ---------------- helpers ---------------- */
 
@@ -25,19 +26,52 @@ function ago(t) {
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function currentService() { return (lib.schedule || []).find((s) => s.id === serviceId) || null; }
-function setIds() {
+// what is in the chosen service: GH Song Book's songs, then anything added on this computer (songs, verses, slides)
+function extras() { return (lib.services && lib.services[serviceId] && lib.services[serviceId].extra) || []; }
+function entryKey(x) { return typeof x === 'string' ? x : x.t === 'bible' ? `bible|${x.ref}|${x.a}|${x.b || ''}` : `slide|${x.id}`; }
+function setEntries() {
   const sv = currentService();
-  const extra = (lib.services && lib.services[serviceId] && lib.services[serviceId].extra) || [];
-  return [...(sv ? sv.ids : []), ...extra].filter((id, i, a) => byId(id) && a.indexOf(id) === i);
+  const out = [], seen = new Set();
+  (sv ? sv.ids : []).forEach((id) => { if (byId(id) && !seen.has(id)) { seen.add(id); out.push({ key: id, kind: 'song', id, fromSongBook: true }); } });
+  extras().forEach((x, i) => {
+    const key = entryKey(x);
+    if (seen.has(key)) return; seen.add(key);
+    if (typeof x === 'string') { if (byId(x)) out.push({ key, kind: 'song', id: x, extraIndex: i }); }
+    else if (x.t === 'bible') out.push({ key, kind: 'bible', ref: x.ref, a: x.a, b: x.b, extraIndex: i });
+    else if (x.t === 'slide' && slideById(x.id)) out.push({ key, kind: 'slide', id: x.id, extraIndex: i });
+  });
+  return out;
+}
+function setIds() { return setEntries().filter((e) => e.kind === 'song').map((e) => e.id); }
+const slideById = (id) => (lib.slides || []).find((x) => x.id === id);
+async function saveExtras(list) {
+  lib.services = lib.services || {};
+  lib.services[serviceId] = { ...(lib.services[serviceId] || {}), extra: list };
+  await window.gh.invoke('save-library', { services: lib.services });
+}
+async function addToService(entry) {
+  if (!serviceId) { toast('Pick a service first (Set list tab).'); return; }
+  const key = entryKey(entry);
+  if (setEntries().some((e) => e.key === key)) { toast('Already in this service.'); return; }
+  await saveExtras([...extras(), entry]);
+  drawSet(); toast('Added to this service on this computer.');
+}
+async function openEntry(e) {
+  if (!e) return;
+  if (e.kind === 'song') return openSong(byId(e.id));
+  if (e.kind === 'bible') { try { openSong(await bibleItem(e.ref, e.a, e.b)); } catch (err) { toast(errText(err)); } return; }
+  if (e.kind === 'slide') return openSong(slideItem(slideById(e.id)));
 }
 function shiftFor(s) {
+  if (!s || s.kind) return 0;
   const sv = currentService();
   const want = sv && sv.keys ? sv.keys[s.id] : '';
   return want ? S.keyShift(s.key, want) : 0;
 }
-function keyFor(s) { const k = shiftFor(s); return s.key ? S.keyName(s.key, k) || s.key : ''; }
-function bgObj() {
-  const f = cfg.background && bgs.find((b) => b.file === cfg.background.file);
+function keyFor(s) { if (!s || s.kind) return ''; const k = shiftFor(s); return s.key ? S.keyName(s.key, k) || s.key : ''; }
+function bgObj(sl) {
+  const want = (sl && sl.bg) || (sl && sl.bible && cfg.bibleBackground) || cfg.background;
+  const f = want && bgs.find((b) => b.file === want.file);
   return f ? { type: f.type, url: f.url } : null;
 }
 
@@ -46,11 +80,12 @@ function bgObj() {
 function send() {
   const sl = liveSlides[liveIdx];
   const nx = liveSlides[liveIdx + 1];
-  const projector = { mode: sl ? mode : (mode === 'lyrics' ? 'clear' : mode), lines: sl ? sl.lines : [], bg: bgObj(), logo, textSize: cfg.textSize, transition: cfg.transition };
+  const projector = { mode: sl ? mode : (mode === 'lyrics' ? 'clear' : mode), lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, countdown: loop ? loop.label : '', bg: bgObj(sl), logo, textSize: cfg.textSize, transition: cfg.transition };
   const stage = {
     mode: projector.mode, song: liveSong ? liveSong.title : '', key: liveSong ? keyFor(liveSong) : '',
     part: stopped ? 'Not presenting' : sl ? sl.label : '', rows: sl ? sl.rows : [],
     next: nx ? { label: nx.label, line: nx.lines[0] || '' } : nextSongPreview(),
+    countdown: loop ? loop.label : '',
     message: stageMessage, stopped,
   };
   drawPreview($('pvLive'), projector);
@@ -59,11 +94,12 @@ function send() {
   drawNext();
   drawChips();
 }
+function entryTitle(e) { return e.kind === 'song' ? (byId(e.id) || {}).title : e.kind === 'bible' ? e.ref : (slideById(e.id) || {}).title; }
 function nextSongPreview() {
-  const ids = setIds();
-  const i = liveSong ? ids.indexOf(liveSong.id) : -1;
-  const n = i >= 0 ? byId(ids[i + 1]) : null;
-  return n ? { label: 'Next song: ' + n.title, line: '' } : null;
+  const list = setEntries();
+  const i = liveSong ? list.findIndex((e) => e.key === liveSong.id) : -1;
+  const n = i >= 0 ? list[i + 1] : null;
+  return n ? { label: 'Next: ' + entryTitle(n), line: '' } : null;
 }
 function drawPreview(el, p) {
   el.classList.toggle('black', p.mode === 'black');
@@ -74,11 +110,14 @@ function drawPreview(el, p) {
   const t = el.querySelector('.pvtext');
   t.classList.toggle('logo', p.mode === 'logo');
   if (p.mode === 'logo') t.innerHTML = logo ? `<img src="${logo}" alt="">` : 'Logo';
+  else if (p.mode === 'lyrics' && p.bible) t.innerHTML = `<small>${esc(p.bible.ref)}</small>` + [p.bible.a, p.bible.b].filter(Boolean).map((x) => `<span class="pvv">${esc(x.text)} <i>${esc(x.abbr)}</i></span>`).join('');
+  else if (p.mode === 'lyrics' && p.slide) t.innerHTML = `<b class="pvh">${esc(p.slide.heading || '')}</b>` + (p.slide.details || []).map((l) => `<span>${esc(l)}</span>`).join('');
   else t.innerHTML = p.mode === 'lyrics' ? (p.lines || []).map((l) => `<span>${esc(l)}</span>`).join('') : '';
+  t.classList.toggle('bible', !!(p.mode === 'lyrics' && p.bible));
 }
 function drawNext() {
   const nx = liveSlides[liveIdx + 1];
-  const p = { mode: 'lyrics', lines: nx ? nx.lines : [], bg: bgObj() };
+  const p = { mode: 'lyrics', lines: nx ? nx.lines : [], bible: nx && nx.bible, slide: nx && nx.slide, bg: bgObj(nx) };
   $('nextLabel').textContent = nx ? nx.label : (nextSongPreview() || { label: '—' }).label;
   drawPreview($('pvNext'), p);
 }
@@ -91,11 +130,15 @@ function goLive(i, fromSong) {
   if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? S.buildSlides(src, { shift: shiftFor(src), maxLines: cfg.maxLines }) : slides; }
   if (i < 0 || i >= liveSlides.length) return;
   liveIdx = i;
+  if (loop) endLoop(true);
   if (stopped) { stopped = false; mode = 'lyrics'; syncModeButtons(); }
   if (mode === 'clear') mode = 'lyrics';
   send(); drawCards(); drawSet();
+  const b = liveSlides[i] && liveSlides[i].bible;
+  if (b && !practice) [b.a, b.b].forEach((x) => { if (x && x.fums) window.gh.invoke('bible-shown', { fums: x.fums }); });
 }
 function next() {
+  if (loop) { toast('The countdown is running. Click a part, or press Stop countdown, to end it.'); return; }
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
   if (song && song !== liveSong) return goLive(0);
   if (!liveSong) { if (song) goLive(0); return; }
@@ -108,13 +151,13 @@ function prev() {
   if (!liveSong) return;
   if (liveIdx > 0) goLive(liveIdx - 1);
 }
-function nextSong(delta = 1) {
-  const ids = setIds();
+async function nextSong(delta = 1) {
+  const list = setEntries();
   const cur = (liveSong || song);
-  let i = cur ? ids.indexOf(cur.id) : -1;
-  const n = byId(ids[i + delta]);
-  if (!n) { toast(delta > 0 ? 'That was the last song in the set list.' : 'This is the first song.'); return; }
-  openSong(n);
+  const i = cur ? list.findIndex((e) => e.key === cur.id) : -1;
+  const n = list[i + delta];
+  if (!n) { toast(delta > 0 ? 'That was the last item in the set list.' : 'This is the first item.'); return; }
+  await openEntry(n);
   goLive(0);
 }
 function jumpToPart(test, label) {
@@ -122,7 +165,7 @@ function jumpToPart(test, label) {
   if (!target) return;
   if (target !== song) openSong(target);
   const firsts = slides.map((s, i) => ({ s, i })).filter(({ s }) => s.first && test(s.part));
-  if (!firsts.length) { toast(`No ${label} in this song.`); return; }
+  if (!firsts.length) { if (!target.kind) toast(`No ${label} in this song.`); return; }
   // pressing the same key again moves to the next one (Chorus → Chorus 2…)
   const names = [...new Set(firsts.map(({ s }) => s.part))];
   let pickName = names[0];
@@ -172,26 +215,28 @@ function setPractice(on) {
 /* ---------------- drawing ---------------- */
 
 function openSong(s) {
+  if (!s) return;
   song = s;
-  slides = S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines });
+  slides = s.kind ? s.slides : S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines });
   if (liveSong && liveSong.id === s.id) { liveSong = s; liveSlides = slides; }
   $('songTitle').textContent = s.title;
   const k = keyFor(s);
-  $('songSub').textContent = [s.artist, k && 'Key ' + k].filter(Boolean).join(' · ');
+  $('songSub').textContent = s.kind ? s.sub || '' : [s.artist, k && 'Key ' + k].filter(Boolean).join(' · ');
+  $('itemAdd').hidden = !s.kind || !s.entry || setEntries().some((e) => e.key === s.id);
   drawCards(); drawSet(); drawNext();
 }
 function drawCards() {
   const host = $('cards');
   if (!song) { host.innerHTML = '<div class="empty">Pick a song from the set list or the Songs tab.</div>'; return; }
-  if (!slides.length) { host.innerHTML = '<div class="empty">This song has no words yet. Add them in GH Song Book.</div>'; return; }
+  if (!slides.length) { host.innerHTML = `<div class="empty">${song.kind === 'slide' ? 'This slide is empty. Edit it in the Slides tab.' : 'This song has no words yet. Add them in GH Song Book.'}</div>`; return; }
   const isLive = liveSong === song;
   host.innerHTML = slides.map((s, i) => {
     const live = isLive && i === liveIdx, nx = isLive ? i === liveIdx + 1 : i === 0;
     return `<button class="card${live ? ' live' : nx ? ' next' : ''}" data-i="${i}">
-      <span class="h"><span class="dot" style="background:${S.partColor(s.part)}"></span><b>${esc(s.label)}</b>
+      <span class="h"><span class="dot" style="background:${s.bible ? '#9db7ff' : s.slide ? '#8be3b1' : S.partColor(s.part)}"></span><b>${esc(s.label)}</b>
       ${s.key ? `<span class="key" title="Shortcut key">${esc(s.key)}</span>` : ''}
       ${live ? '<span class="badge live">LIVE</span>' : nx ? '<span class="badge next">NEXT</span>' : ''}</span>
-      <span class="txt">${esc(s.lines.join('\n'))}</span></button>`;
+      <span class="txt">${s.bible ? [s.bible.a, s.bible.b].filter(Boolean).map((x) => `<span class="vv"><i>${esc(x.abbr)}</i> ${esc(x.text)}</span>`).join('') : s.slide ? `<b>${esc(s.slide.heading || '')}</b>\n${esc((s.slide.details || []).join('\n'))}` : esc(s.lines.join('\n'))}</span></button>`;
   }).join('');
   const lc = host.querySelector('.card.live');
   if (lc) lc.scrollIntoView({ block: 'nearest' });
@@ -207,12 +252,16 @@ function drawServices() {
   sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}"${s.id === serviceId ? ' selected' : ''}>${esc(s.date)} · ${esc(s.name || 'Service')}</option>`).join('');
 }
 function drawSet() {
-  const ids = setIds();
-  $('setEmpty').hidden = !!ids.length;
-  $('setList').innerHTML = ids.map((id, i) => {
-    const s = byId(id); const k = keyFor(s);
-    const cur = (liveSong && liveSong.id === id) || (!liveSong && song && song.id === id);
-    return `<li class="${cur ? 'cur' : ''}" data-id="${esc(id)}"><span class="n">${i + 1}</span><span class="t"><b>${esc(s.title)}</b><small>${esc(s.artist || '')}</small></span>${k ? `<span class="kchip">${esc(k)}</span>` : ''}</li>`;
+  const list = setEntries();
+  $('setEmpty').hidden = !!list.length;
+  $('setList').innerHTML = list.map((e, i) => {
+    const cur = (liveSong && liveSong.id === e.key) || (!liveSong && song && song.id === e.key);
+    let title = '', sub = '', tag = '';
+    if (e.kind === 'song') { const s = byId(e.id); title = s.title; sub = s.artist || ''; tag = keyFor(s); }
+    else if (e.kind === 'bible') { title = e.ref; sub = [e.a, e.b].filter(Boolean).join(' · '); tag = 'Bible'; }
+    else { const sl = slideById(e.id); title = sl.title; sub = `${sl.pages.length} page${sl.pages.length === 1 ? '' : 's'}`; tag = 'Slide'; }
+    const rm = e.extraIndex !== undefined ? `<button class="rm" data-rm="${e.extraIndex}" title="Remove from this service" aria-label="Remove ${esc(title)}">×</button>` : '';
+    return `<li class="${cur ? 'cur' : ''} k-${e.kind}" data-key="${esc(e.key)}"><span class="n">${i + 1}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${tag ? `<span class="kchip">${esc(tag)}</span>` : ''}${rm}</li>`;
   }).join('');
 }
 function drawSongs() {
@@ -251,7 +300,7 @@ function drawSettings() {
   $('sbName').textContent = cfg.me ? `${cfg.me.name} (${cfg.me.role})` : '';
   $('asWindows').checked = !!cfg.outputsAsWindows;
   $('stopShows').value = cfg.stopShows || 'logo';
-  drawBackupStatus();
+  drawBackupStatus(); drawBibleSettings();
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
     <select data-screen="${d.id}" aria-label="Use ${esc(d.label)} for">
       <option value="none"${d.role === 'none' || d.role === 'operator' ? ' selected' : ''}>${d.primary ? 'Operator (this window)' : 'Not used'}</option>
@@ -284,6 +333,244 @@ async function sync(quiet) {
     if (!quiet) toast(msg);
   } finally { $('btnSync').disabled = false; drawChips(); }
 }
+
+/* ---------------- Bible ---------------- */
+
+const verseLabel = (ref, n) => `${String(ref).replace(/:[\d-]+$/, '')}:${n}`;
+async function bibleItem(ref, a, b) {
+  const pa = await window.gh.invoke('bible-get', { abbr: a, ref });
+  let pb = null;
+  if (b && b !== a) { try { pb = await window.gh.invoke('bible-get', { abbr: b, ref }); } catch (e) { toast(errText(e)); } }
+  const parsed = await window.gh.invoke('bible-parse', ref);
+  const enRef = parsed ? parsed.label : ref;
+  const copyright = [pa.copyright, pb && pb.copyright].filter(Boolean);
+  const slides = pa.verses.map((v, i) => {
+    const w = pb && pb.verses.find((x) => x.n === v.n);
+    return {
+      part: pa.ref, label: verseLabel(pa.ref, v.n), first: i === 0, key: '',
+      lines: [v.text], rows: [{ c: '', w: v.text }, ...(w ? [{ c: '', w: w.text }] : [])],
+      bible: { ref: verseLabel(pa.ref, v.n), refB: pb ? verseLabel(pb.ref, v.n) : '', a: { abbr: pa.abbr, text: v.text, fums: pa.fums }, b: w ? { abbr: pb.abbr, text: w.text, fums: pb.fums } : null, copyright },
+    };
+  });
+  const stale = pa.stale || (pb && pb.stale);
+  return { id: `bible|${enRef}|${a}|${b || ''}`, kind: 'bible', title: pb ? `${pa.ref} · ${pb.ref}` : pa.ref, sub: [a, pb && b].filter(Boolean).join(' + ') + (stale ? ' · saved copy (offline)' : ''), entry: { t: 'bible', ref: enRef, a, b: pb ? b : '' }, slides };
+}
+function drawBibleVersions() {
+  const opt = (v, sel) => `<option value="${esc(v.abbr)}"${v.abbr === sel ? ' selected' : ''}>${esc(v.abbr)} · ${esc(v.name)}${v.kind === 'online' ? ' (online)' : v.kind === 'paste' ? ' (paste)' : ''}</option>`;
+  $('bibMain').innerHTML = bibleVersions.map((v) => opt(v, cfg.bibleMain || 'KJV')).join('');
+  $('bibSecond').innerHTML = '<option value="">None</option>' + bibleVersions.map((v) => opt(v, cfg.bibleSecond === undefined ? 'ADB' : cfg.bibleSecond)).join('');
+  const online = bibleVersions.filter((v) => v.kind === 'online').map((v) => v.abbr);
+  $('bibNote').textContent = `Built in, works offline: ${bibleVersions.filter((v) => v.kind === 'built-in').map((v) => v.abbr).join(', ')}.` + (online.length ? ` Online: ${online.join(', ')}.` : ' Add NASB, NKJV… under ⚙ Settings → Bibles.') + ' Paste: TPT and others.';
+}
+async function findVerse(refText) {
+  const ref = (refText || $('bibRef').value).trim();
+  if (!ref) return;
+  $('bibMsg').textContent = 'Looking up…';
+  try {
+    const item = await bibleItem(ref, $('bibMain').value, $('bibSecond').value);
+    openSong(item);
+    $('bibRef').value = item.entry.ref;
+    $('bibMsg').textContent = `${item.slides.length} verse${item.slides.length === 1 ? '' : 's'} ready. Click a verse or press Space to show it.`;
+    $('bibRef').blur();   // so Space goes to the projector, not the box
+  } catch (e) {
+    const msg = errText(e);
+    $('bibMsg').textContent = msg;
+    if (/Paste a verse/.test(msg)) openPaste($('bibMain').value, ref);
+  }
+}
+$('bibFind').onclick = () => findVerse();
+$('bibRef').addEventListener('keydown', (e) => { if (e.key === 'Enter') findVerse(); });
+$('bibMain').onchange = async () => { cfg = await window.gh.invoke('set-config', { bibleMain: $('bibMain').value }); if (song && song.kind === 'bible') findVerse(song.entry.ref); };
+$('bibSecond').onchange = async () => { cfg = await window.gh.invoke('set-config', { bibleSecond: $('bibSecond').value }); if (song && song.kind === 'bible') findVerse(song.entry.ref); };
+$('bibNext').onclick = async () => {
+  const cur = song && song.kind === 'bible' ? song.entry.ref : $('bibRef').value;
+  const n = await window.gh.invoke('bible-next', { ref: cur });
+  if (n) { await findVerse(n); goLive(0); } else toast('That was the last verse of the Bible.');
+};
+$('bibPaste').onclick = () => openPaste('TPT', $('bibRef').value);
+$('bibPrepare').onclick = async () => {
+  const refs = setEntries().filter((e) => e.kind === 'bible');
+  if (!refs.length) { toast('Add verses to this service first.'); return; }
+  const abbrs = [...new Set(refs.flatMap((e) => [e.a, e.b]).filter((a) => a && (bibleVersions.find((v) => v.abbr === a) || {}).kind === 'online'))];
+  if (!abbrs.length) { toast('The verses in this service are all built in or pasted, so they already work offline.'); return; }
+  $('bibMsg').textContent = 'Saving the online verses for this service…';
+  const r = await window.gh.invoke('bible-prepare', { refs: refs.map((e) => e.ref), abbrs });
+  $('bibMsg').textContent = r.missing.length ? `Saved ${r.ok}. Not available: ${r.missing.join(', ')}` : `Saved ${r.ok} passage${r.ok === 1 ? '' : 's'} on this computer. They will show even without internet.`;
+};
+
+// Paste a verse (TPT and other versions that can't be built in)
+function openPaste(abbr, ref) {
+  const pasted = bibleVersions.filter((v) => v.kind === 'paste');
+  $('pvVersion').innerHTML = pasted.map((v) => `<option value="${esc(v.abbr)}"${v.abbr === abbr ? ' selected' : ''}>${esc(v.abbr)} · ${esc(v.name)}</option>`).join('') + '<option value="__new">Another version…</option>';
+  if (!pasted.some((v) => v.abbr === abbr)) $('pvVersion').value = 'TPT';
+  $('pvNewRow').hidden = true; $('pvRef').value = ref || ''; $('pvText').value = ''; $('pvErr').textContent = '';
+  const v = pasted.find((x) => x.abbr === $('pvVersion').value);
+  $('pvCopy').value = v ? v.copyright : '';
+  $('pasteDlg').showModal(); (ref ? $('pvText') : $('pvRef')).focus();
+}
+$('pvVersion').onchange = () => { const nw = $('pvVersion').value === '__new'; $('pvNewRow').hidden = !nw; const v = bibleVersions.find((x) => x.abbr === $('pvVersion').value); $('pvCopy').value = v ? v.copyright : ''; };
+$('pvCancel').onclick = () => $('pasteDlg').close();
+$('pvSave').onclick = async () => {
+  const nw = $('pvVersion').value === '__new';
+  const abbr = nw ? $('pvAbbr').value.trim().toUpperCase() : $('pvVersion').value;
+  if (!abbr) { $('pvErr').textContent = 'Type the version short name, e.g. MSG.'; return; }
+  try {
+    const r = await window.gh.invoke('bible-paste', { abbr, name: nw ? $('pvName').value.trim() || abbr : undefined, ref: $('pvRef').value, text: $('pvText').value, copyright: $('pvCopy').value.trim() });
+    bibleVersions = await window.gh.invoke('bible-versions'); drawBibleVersions();
+    $('pasteDlg').close();
+    toast(`Saved ${abbr} ${r.ref} (${r.verses.length} verse${r.verses.length === 1 ? '' : 's'}).`);
+    if ($('bibMain').value === abbr || $('bibSecond').value === abbr) findVerse(r.ref);
+  } catch (e) { $('pvErr').textContent = errText(e); }
+};
+
+// Settings → Bibles (API.Bible key and versions)
+let apiList = [];
+function drawBibleSettings() {
+  $('apiKey').value = cfg.apiBibleKeySet ? '••••••••••••' : '';
+  const on = new Set((cfg.onlineBibles || []).map((b) => b.id));
+  $('apiChosen').textContent = (cfg.onlineBibles || []).length ? 'Using: ' + cfg.onlineBibles.map((b) => b.abbr).join(', ') : 'No online versions chosen yet.';
+  $('apiList').innerHTML = apiList.map((b) => `<label class="check"><input type="checkbox" data-bid="${esc(b.id)}" ${on.has(b.id) ? 'checked' : ''}> <b>${esc(b.abbr)}</b> ${esc(b.name)} <span class="muted small">${esc(b.lang)}</span></label>`).join('');
+  $('apiSave').hidden = !apiList.length;
+}
+$('apiFind').onclick = async () => {
+  const k = $('apiKey').value.trim();
+  if (!k || /^•+$/.test(k)) { if (!cfg.apiBibleKeySet) { $('apiMsg').textContent = 'Paste your API.Bible key first.'; return; } }
+  $('apiMsg').textContent = 'Asking API.Bible…';
+  try {
+    apiList = await window.gh.invoke('bible-api-list', { key: /^•+$/.test(k) ? null : k });
+    cfg.apiBibleKeySet = true;
+    const want = /^(NASB|NASB95|NASB1995|NASB2020|NKJV|AMP|NLT|NIV|ESV|MBBTAG|ABTAG)/i;
+    apiList.sort((x, y) => (want.test(y.abbr) - want.test(x.abbr)) || x.lang.localeCompare(y.lang));
+    $('apiMsg').textContent = `${apiList.length} versions are available with your key. Tick the ones to use (up to 3 copyrighted versions on the free plan).`;
+    drawBibleSettings();
+  } catch (e) { $('apiMsg').textContent = errText(e); }
+};
+$('apiSave').onclick = async () => {
+  const ids = [...$('apiList').querySelectorAll('input:checked')].map((x) => x.dataset.bid);
+  bibleVersions = await window.gh.invoke('bible-set-online', apiList.filter((b) => ids.includes(b.id)));
+  cfg.onlineBibles = apiList.filter((b) => ids.includes(b.id));
+  drawBibleVersions(); drawBibleSettings();
+  $('apiMsg').textContent = 'Saved. The versions now appear in the Bible tab.';
+};
+
+/* ---------------- slides ---------------- */
+
+const TEMPLATES = {
+  welcome: { title: 'Welcome', pages: [{ heading: 'Welcome to Greater Heights', details: "We're glad you're here" }] },
+  announcement: { title: 'Announcement', pages: [{ heading: '[EVENT NAME]', details: '[DATE] · [TIME]\n[PLACE]' }] },
+  points: { title: 'Sermon points', pages: [{ heading: '[SERMON TITLE]', details: '' }, { heading: '1. [First point]', details: '' }, { heading: '2. [Second point]', details: '' }, { heading: '3. [Third point]', details: '' }] },
+  offering: { title: 'Offering', pages: [{ heading: 'Tithes and Offerings', details: '' }] },
+  silence: { title: 'Phones on silent', pages: [{ heading: 'Please silence your phones', details: 'Thank you, and enjoy the service' }] },
+};
+function slideItem(sl) {
+  return {
+    id: `slide|${sl.id}`, kind: 'slide', title: sl.title, sub: `Slide · ${sl.pages.length} page${sl.pages.length === 1 ? '' : 's'}`, entry: { t: 'slide', id: sl.id },
+    slides: sl.pages.map((pg, i) => {
+      const details = String(pg.details || '').split('\n').map((x) => x.trim()).filter(Boolean);
+      return { part: sl.title, label: pg.heading || `${sl.title} · ${i + 1}`, first: i === 0, key: '', lines: [pg.heading, ...details].filter(Boolean),
+        rows: [pg.heading, ...details].filter(Boolean).map((w) => ({ c: '', w })), slide: { heading: pg.heading || '', details }, bg: sl.bg || null };
+    }),
+  };
+}
+function drawSlides() {
+  const list = lib.slides || [];
+  $('slideList').innerHTML = list.length ? list.map((sl) => `<li data-sid="${esc(sl.id)}"><span class="t"><b>${esc(sl.title)}</b><small>${sl.pages.length} page${sl.pages.length === 1 ? '' : 's'}${sl.bg ? ' · own background' : ''}</small></span><button class="add" data-edit="${esc(sl.id)}" title="Edit" aria-label="Edit ${esc(sl.title)}">✎</button><button class="add" data-sadd="${esc(sl.id)}" title="Add to this service" aria-label="Add ${esc(sl.title)} to this service">+</button></li>`).join('')
+    : '<li class="muted small" style="cursor:default">No slides yet. Make one with + New slide.</li>';
+}
+let editing = null;
+function pageRow(pg) {
+  return `<div class="pg"><input class="pgH" placeholder="Big text" value="${esc(pg.heading || '')}"><textarea class="pgD" rows="2" placeholder="Smaller lines (optional)">${esc(pg.details || '')}</textarea><button class="link pgX" title="Remove page">Remove</button></div>`;
+}
+function openSlideEditor(sl) {
+  editing = sl ? JSON.parse(JSON.stringify(sl)) : { id: 'sl' + Date.now().toString(36), title: '', pages: [{ heading: '', details: '' }], bg: null };
+  $('sdTitle').value = editing.title; $('sdTemplate').value = '';
+  $('sdPages').innerHTML = editing.pages.map(pageRow).join('');
+  $('sdBg').innerHTML = '<option value="">Same as the main background</option>' + bgs.map((b) => `<option value="${esc(b.file)}"${editing.bg && editing.bg.file === b.file ? ' selected' : ''}>${esc(b.name)}${b.type === 'video' ? ' (moving)' : ''}</option>`).join('');
+  $('sdDelete').hidden = !sl;
+  $('slideDlg').showModal(); $('sdTitle').focus();
+}
+function readEditor() {
+  editing.title = $('sdTitle').value.trim() || 'Untitled slide';
+  editing.pages = [...$('sdPages').querySelectorAll('.pg')].map((r) => ({ heading: r.querySelector('.pgH').value.trim(), details: r.querySelector('.pgD').value.trim() })).filter((p) => p.heading || p.details);
+  if (!editing.pages.length) editing.pages = [{ heading: editing.title, details: '' }];
+  const f = $('sdBg').value; const b = bgs.find((x) => x.file === f);
+  editing.bg = b ? { type: b.type, file: b.file } : null;
+}
+$('sdTemplate').onchange = () => { const t = TEMPLATES[$('sdTemplate').value]; if (!t) return; if (!$('sdTitle').value) $('sdTitle').value = t.title; $('sdPages').innerHTML = t.pages.map(pageRow).join(''); };
+$('sdAddPage').onclick = () => $('sdPages').insertAdjacentHTML('beforeend', pageRow({}));
+$('sdPages').addEventListener('click', (e) => { if (e.target.closest('.pgX')) e.target.closest('.pg').remove(); });
+$('sdCancel').onclick = () => $('slideDlg').close();
+$('sdSave').onclick = async () => {
+  readEditor();
+  const list = (lib.slides || []).filter((x) => x.id !== editing.id);
+  const i = (lib.slides || []).findIndex((x) => x.id === editing.id);
+  list.splice(i >= 0 ? i : list.length, 0, editing);
+  lib.slides = list;
+  await window.gh.invoke('save-library', { slides: lib.slides });
+  $('slideDlg').close(); drawSlides(); drawSet();
+  openSong(slideItem(editing));
+};
+$('sdDelete').onclick = async () => {
+  if (!confirm(`Delete the slide "${editing.title}"?`)) return;
+  lib.slides = (lib.slides || []).filter((x) => x.id !== editing.id);
+  await window.gh.invoke('save-library', { slides: lib.slides });
+  $('slideDlg').close(); drawSlides(); drawSet();
+};
+$('btnNewSlide').onclick = () => openSlideEditor(null);
+$('slideList').addEventListener('click', (e) => {
+  const ed = e.target.closest('[data-edit]'); if (ed) return openSlideEditor(slideById(ed.dataset.edit));
+  const ad = e.target.closest('[data-sadd]'); if (ad) return addToService({ t: 'slide', id: ad.dataset.sadd });
+  const li = e.target.closest('li[data-sid]'); if (li) openSong(slideItem(slideById(li.dataset.sid)));
+});
+
+/* ---------------- before-service countdown loop ---------------- */
+
+function openLoop() {
+  const list = lib.slides || [];
+  const chosen = new Set(cfg.loopSlides || list.map((x) => x.id));
+  $('lpList').innerHTML = list.length ? list.map((sl) => `<label class="check"><input type="checkbox" data-lid="${esc(sl.id)}" ${chosen.has(sl.id) ? 'checked' : ''}> ${esc(sl.title)} <span class="muted small">${sl.pages.length} page${sl.pages.length === 1 ? '' : 's'}</span></label>`).join('') : '<p class="muted">Make some slides first (Welcome, announcements…).</p>';
+  const d = new Date(Date.now() + 10 * 60000); d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0);
+  $('lpTime').value = cfg.loopTime || `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  $('lpSecs').value = cfg.loopSecs || 8;
+  $('loopDlg').showModal();
+}
+function endLoop(silent) {
+  if (!loop) return;
+  clearInterval(loop.timer); loop = null;
+  $('loopBar').hidden = true;
+  if (!silent) stopPresenting();
+}
+$('btnLoop').onclick = openLoop;
+$('lpCancel').onclick = () => $('loopDlg').close();
+$('lpStart').onclick = async () => {
+  const ids = [...$('lpList').querySelectorAll('input:checked')].map((x) => x.dataset.lid);
+  const pages = ids.map(slideById).filter(Boolean).flatMap((sl) => slideItem(sl).slides);
+  if (!pages.length) { toast('Tick at least one slide.'); return; }
+  const [hh, mm] = $('lpTime').value.split(':').map(Number);
+  const end = new Date(); end.setHours(hh, mm, 0, 0);
+  if (end < Date.now() - 60000) end.setDate(end.getDate() + 1);
+  const secs = Math.max(3, Math.min(120, +$('lpSecs').value || 8));
+  cfg = await window.gh.invoke('set-config', { loopSlides: ids, loopTime: $('lpTime').value, loopSecs: secs });
+  $('loopDlg').close();
+  if (loop) endLoop(true);
+  const item = { id: 'loop', kind: 'slide', title: 'Before service', sub: 'Countdown loop', slides: pages };
+  liveSong = item; liveSlides = pages; liveIdx = 0; stopped = false; mode = 'lyrics'; syncModeButtons();
+  let tick = 0;
+  loop = { end: +end, label: '', timer: null };
+  const step = () => {
+    const left = Math.max(0, Math.round((loop.end - Date.now()) / 1000));
+    loop.label = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    $('loopLeft').textContent = loop.label;
+    if (left <= 0) { endLoop(false); return; }
+    if (tick && tick % secs === 0) liveIdx = (liveIdx + 1) % liveSlides.length;
+    tick++;
+    send();
+  };
+  $('loopBar').hidden = false;
+  loop.timer = setInterval(step, 1000); step();
+  openSong(item);
+};
+$('loopStop').onclick = () => endLoop(false);
 
 /* ---------------- import and export ---------------- */
 
@@ -431,16 +718,17 @@ $('btnStop').onclick = stopPresenting;
 $('stopShows').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopShows: $('stopShows').value }); };
 $('btnSync').onclick = () => sync(false);
 $('service').onchange = () => { serviceId = $('service').value; drawSet(); if (song) openSong(song); };
-$('setList').addEventListener('click', (e) => { const li = e.target.closest('li'); if (li) openSong(byId(li.dataset.id)); });
+$('setList').addEventListener('click', async (e) => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) { const list = extras().slice(); list.splice(+rm.dataset.rm, 1); await saveExtras(list); drawSet(); return; }
+  const li = e.target.closest('li'); if (li) openEntry(setEntries().find((x) => x.key === li.dataset.key));
+});
+$('itemAdd').onclick = () => { if (!song || !song.kind) return; addToService(song.entry); $('itemAdd').hidden = true; };
 $('songList').addEventListener('click', async (e) => {
   const add = e.target.closest('[data-add]');
   if (add) {
     if (!serviceId) { toast('Pick a service first.'); return; }
-    lib.services = lib.services || {};
-    const sv = lib.services[serviceId] = lib.services[serviceId] || { extra: [] };
-    if (!setIds().includes(add.dataset.add)) sv.extra.push(add.dataset.add);
-    await window.gh.invoke('save-library', { services: lib.services });
-    drawSet(); toast('Added to this service on this computer.');
+    await addToService(add.dataset.add);
     return;
   }
   const li = e.target.closest('li'); if (li) openSong(byId(li.dataset.id));
@@ -448,8 +736,9 @@ $('songList').addEventListener('click', async (e) => {
 $('search').addEventListener('input', drawSongs);
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-  $('tabSet').hidden = b.dataset.tab !== 'set'; $('tabSongs').hidden = b.dataset.tab !== 'songs';
+  ['set', 'songs', 'bible', 'slides'].forEach((t) => { $('tab' + t[0].toUpperCase() + t.slice(1)).hidden = b.dataset.tab !== t; });
   if (b.dataset.tab === 'songs') $('search').focus();
+  if (b.dataset.tab === 'bible') $('bibRef').focus();
 });
 $('bgs').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-bg]'); if (!b) return;
@@ -514,9 +803,10 @@ window.addEventListener('beforeunload', () => { window.gh.invoke('clean-exit'); 
   $('logo').src = logo; $('ver').textContent = 'Version ' + init.version;
   $('transition').value = cfg.transition || 'Fade'; $('textSize').value = cfg.textSize || 'Large';
   if (!cfg.background || !bgs.some((b) => b.file === cfg.background.file)) { if (bgs[0]) cfg = await window.gh.invoke('set-config', { background: { type: bgs[0].type, file: bgs[0].file } }); }
-  drawServices(); drawSet(); drawSongs(); drawBgs(); drawCards(); drawChips();
+  bibleVersions = await window.gh.invoke('bible-versions');
+  drawServices(); drawSet(); drawSongs(); drawBgs(); drawCards(); drawChips(); drawBibleVersions(); drawSlides();
   const r = init.recovery;
-  if (r && r.position && r.position.songId && byId(r.position.songId)) {
+  if (r && r.position && r.position.songId && byId(r.position.songId) && !r.position.songId.includes('|')) {
     if (r.position.serviceId) { serviceId = r.position.serviceId; drawServices(); drawSet(); }
     mode = 'logo'; $('btnLogo').classList.add('on'); send();
     $('recWhat').textContent = `${r.position.title}${r.position.label ? ' · ' + r.position.label : ''}`;
@@ -526,8 +816,8 @@ window.addEventListener('beforeunload', () => { window.gh.invoke('clean-exit'); 
     $('recFresh').onclick = () => { $('recovery').close(); mode = 'lyrics'; $('btnLogo').classList.remove('on'); send(); };
     $('recovery').addEventListener('cancel', () => { openSong(byId(r.position.songId)); $('btnLogo').classList.add('on'); }); // Esc = stay on logo
   } else {
-    const first = byId(setIds()[0]);
-    if (first) openSong(first);
+    const first = setEntries()[0];
+    if (first) await openEntry(first);
     send();
   }
   if (cfg.signedIn) sync(true);

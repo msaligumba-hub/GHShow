@@ -141,3 +141,21 @@ dialog.wide{width:min(1040px,94vw)}
 .fmt input{accent-color:var(--accent);width:18px;height:18px}
 .fmt span{display:flex;flex-direction:column}.fmt small{color:var(--mute)}
 .songlist .local{font-size:10px;color:#ffcf6b;margin-left:4px}
+
+.tabs button{font-size:13px;padding:0 6px}
+#itemAdd{flex:none}
+.loopbar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:#16233f;border:1px solid #243a66;color:#cfe0ff}
+.loopbar span{flex:1}.loopbar b{font-variant-numeric:tabular-nums;font-size:18px}
+.setlist .rm{height:28px;width:28px;padding:0;border:0;background:transparent;color:var(--mute);font-size:18px}
+.setlist .rm:hover{color:#ff9b9b}
+.setlist li.k-bible .kchip{background:#16233f;color:#9db7ff}.setlist li.k-slide .kchip{background:#123026;color:#8be3b1}
+.card .vv{display:block;margin-bottom:6px}.card .vv i{font-style:normal;font-size:11px;font-weight:700;color:#9db7ff;margin-right:4px}
+.pvtext small{font-size:10px;color:#cfe0ff;margin-bottom:4px}.pvtext .pvv{font-size:11px;font-weight:600;margin:2px 0}.pvtext .pvv i{font-style:normal;font-size:9px;color:#9db7ff}
+.pvtext .pvh{font-size:16px}
+.apilist{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto;margin:6px 0}
+.pages{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.pg{display:grid;grid-template-columns:1fr 1.4fr auto;gap:8px;align-items:start}
+.pg textarea,dialog textarea{border-radius:10px;border:1px solid var(--line);background:#0e1014;padding:8px 10px;font:inherit;color:inherit;resize:vertical}
+dialog .field{margin:6px 0}
+.row2 .field{min-width:0}.row2 select,.row2 input{width:100%;min-width:0}
+.left .tab{overflow-x:hidden}

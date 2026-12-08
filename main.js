@@ -10,6 +10,8 @@ const backup = require('./src/backup');
 const fsImport = require('./src/freeshow-import');
 const fsExport = require('./src/freeshow-export');
 const AdmZip = require('adm-zip');
+const bible = require('./src/bible');
+const crypto = require('crypto');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 
@@ -34,6 +36,10 @@ const DEFAULT_CONFIG = {
   backupKeep: 30,
   backupDir: '',            // optional second copy, e.g. a USB drive
   lastBackup: null,         // { at, ok, message }
+  apiBibleKey: '',          // free key from api.bible, for NASB, NKJV…
+  onlineBibles: [],         // [{ id, abbr, name, lang }] chosen from API.Bible
+  bibleMain: 'KJV',
+  bibleSecond: 'ADB',
 };
 
 function backgroundsDir() {
@@ -178,7 +184,7 @@ function readSession() { return sessionCache; }
 
 /* ---------------- IPC ---------------- */
 
-function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; delete c.token; return c; }
+function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; delete c.token; delete c.apiBibleKey; delete c.deviceId; return c; }
 
 ipcMain.handle('init', () => {
   const prev = store.read('session.json', null);
@@ -211,7 +217,7 @@ ipcMain.on('show', (e, payload) => {
 ipcMain.handle('set-config', (e, patch) => {
   const screensChanged = ['projectorDisplay', 'stageDisplay', 'outputsAsWindows'].some((k) => k in patch && patch[k] !== config[k]);
   config = { ...config, ...patch };
-  delete config.signedIn;
+  delete config.signedIn; delete config.apiBibleKeySet;
   saveConfig();
   if (screensChanged) placeOutputs();
   return publicConfig();
@@ -355,6 +361,91 @@ ipcMain.handle('export', async (e, { format, ids, withChords, name }) => {
   }
   shell.openPath(r.filePaths[0]);
   return { path: r.filePaths[0], count: songs.length };
+});
+
+/* ---------------- Bibles ---------------- */
+
+let bibleCache = null;   // API.Bible verses: kept up to 30 days, never backed up (their terms)
+const bibleDir = () => bible.builtInDir(process.resourcesPath, app.isPackaged);
+function cacheGet() { if (!bibleCache) bibleCache = store.read('bible-cache.json', {}); return bibleCache; }
+function cachePut(k, v) { const c = cacheGet(); c[k] = { ...v, at: Date.now() }; for (const [key, x] of Object.entries(c)) if (Date.now() - x.at > 30 * 864e5) delete c[key]; store.write('bible-cache.json', c); }
+const sessionId = crypto.randomUUID();
+function deviceId() { if (!config.deviceId) { config.deviceId = crypto.randomUUID(); saveConfig(); } return config.deviceId; }
+
+function versions() {
+  const pasted = {};
+  Object.values(library.verses || {}).forEach((v) => { pasted[v.abbr] = pasted[v.abbr] || { abbr: v.abbr, name: v.name || v.abbr, lang: v.lang || 'English', kind: 'paste', copyright: v.copyright || '' }; });
+  if (!pasted.TPT) pasted.TPT = { abbr: 'TPT', name: 'The Passion Translation', lang: 'English', kind: 'paste', copyright: 'Scripture quotations marked TPT are from The Passion Translation®. Copyright © 2017, 2018, 2020 by Passion & Fire Ministries, Inc. Used by permission. All rights reserved.' };
+  return [...bible.listBuiltIn(bibleDir()), ...(config.onlineBibles || []).map((b) => ({ ...b, kind: 'online' })), ...Object.values(pasted)];
+}
+async function getPassage(abbr, ref, { prepare } = {}) {
+  const r = typeof ref === 'string' ? bible.parseRef(ref) : ref;
+  if (!r) throw new Error(`"${ref}" isn't a Bible reference GH Show understands. Try "John 3:16" or "Juan 3:16-18".`);
+  const v = versions().find((x) => x.abbr === abbr);
+  if (!v) throw new Error(`${abbr} is not set up on this computer.`);
+  if (v.kind === 'built-in') return bible.getBuiltIn(bibleDir(), abbr, r);
+  const label = bible.refLabel(r, 'English');
+  if (v.kind === 'paste') {
+    const saved = (library.verses || {})[`${abbr}|${label}`];
+    if (!saved) { const e = new Error(`${label} in ${abbr} isn't saved yet. Use Paste a verse to add it.`); e.needPaste = true; throw e; }
+    return { abbr, name: v.name, lang: v.lang, ref: label, verses: saved.verses, copyright: saved.copyright || v.copyright };
+  }
+  const key = `${abbr}|${label}`;
+  const hit = cacheGet()[key];
+  if (hit && Date.now() - hit.at < 30 * 864e5) return hit;
+  if (!config.apiBibleKey) throw new Error('Add your API.Bible key in ⚙ Settings → Bibles to use ' + abbr + '.');
+  try {
+    const p = await bible.apiPassage(config.apiBibleKey, v, r);
+    cachePut(key, p);
+    return { ...p, at: Date.now() };
+  } catch (e) {
+    if (hit) return { ...hit, stale: true };   // offline: an older saved copy is better than nothing
+    throw e;
+  }
+}
+ipcMain.handle('bible-versions', () => versions());
+ipcMain.handle('bible-parse', (e, text) => { const r = bible.parseRef(text); return r ? { ...r, label: bible.refLabel(r, 'English'), labelTl: bible.refLabel(r, 'Tagalog') } : null; });
+ipcMain.handle('bible-get', (e, { abbr, ref }) => getPassage(abbr, ref));
+ipcMain.handle('bible-next', (e, { ref }) => {
+  // the verse after the last one shown, moving into the next chapter when needed
+  const r = bible.parseRef(ref); if (!r) return null;
+  const d = bible.getBuiltIn(bibleDir(), 'KJV', { ...r, from: null, to: null });
+  const last = r.to || r.from || d.chapterLength;
+  if (last < d.chapterLength) return bible.refLabel({ ...r, from: last + 1, to: last + 1 }, 'English');
+  try { bible.getBuiltIn(bibleDir(), 'KJV', { book: r.book, chapter: r.chapter + 1, from: 1, to: 1 }); return bible.refLabel({ book: r.book, chapter: r.chapter + 1, from: 1, to: 1 }, 'English'); } catch (err) { return null; }
+});
+ipcMain.handle('bible-shown', (e, { fums }) => { bible.reportFums(fums, deviceId(), sessionId); return true; });
+ipcMain.handle('bible-api-list', async (e, { key }) => {
+  const k = key ? String(key).trim() : config.apiBibleKey;
+  if (!k) throw new Error('Paste your API.Bible key first.');
+  const list = await bible.apiBibles(k);
+  config.apiBibleKey = k; saveConfig();
+  return list;
+});
+ipcMain.handle('bible-set-online', (e, list) => { config.onlineBibles = (list || []).slice(0, 10).map((b) => ({ id: String(b.id), abbr: String(b.abbr), name: String(b.name), lang: String(b.lang || '') })); saveConfig(); return versions(); });
+ipcMain.handle('bible-paste', (e, { abbr, name, ref, text, copyright }) => {
+  const r = bible.parseRef(ref);
+  if (!r) throw new Error('Type a reference like "John 3:16" or "Romans 8:28-30".');
+  const label = bible.refLabel(r, 'English');
+  // "16 For God so loved…  17 For God sent…" or one verse per line
+  const raw = String(text || '').replace(/\r/g, '').trim();
+  if (!raw) throw new Error('Paste the verse text first.');
+  let verses = [];
+  const parts = raw.split(/(?:^|\s)(\d{1,3})\s+(?=\S)/);
+  if (parts.length > 2 && r.from) { for (let i = 1; i < parts.length; i += 2) verses.push({ n: +parts[i], text: parts[i + 1].replace(/\s+/g, ' ').trim() }); }
+  if (!verses.length) { const lines = raw.split(/\n+/).map((x) => x.trim()).filter(Boolean); verses = lines.length === (r.to - r.from + 1) ? lines.map((t, i) => ({ n: r.from + i, text: t })) : [{ n: r.from || 1, text: raw.replace(/\s+/g, ' ') }]; }
+  library.verses = library.verses || {};
+  library.verses[`${abbr}|${label}`] = { abbr, name: name || abbr, ref: label, verses, copyright: copyright || '' };
+  saveLibrary();
+  return { abbr, ref: label, verses };
+});
+ipcMain.handle('bible-prepare', async (e, { refs, abbrs }) => {
+  // fetch the online verses for a service now, so they are saved before Sunday
+  let ok = 0, missing = [];
+  for (const ref of refs) for (const abbr of abbrs) {
+    try { await getPassage(abbr, ref); ok++; } catch (err) { missing.push(`${abbr} ${ref}`); }
+  }
+  return { ok, missing };
 });
 
 ipcMain.handle('reload', () => { if (operator) operator.webContents.reload(); return true; });

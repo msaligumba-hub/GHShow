@@ -34,3 +34,25 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;cursor
 #stage footer small{font-size:2vh;color:#9db7ff;font-weight:700;letter-spacing:.08em}
 #sNextLine{color:#9aa1ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sMsg{padding:1.2vh 1.6vw;border-radius:1.2vh;background:#ffb35c;color:#1a1206;font-size:3.2vh;font-weight:800;max-width:45vw}
+
+/* Bible verses */
+.bib,.sld{position:absolute;inset:6vh 6vw;display:flex;flex-direction:column;opacity:0;transition:opacity .45s ease;text-shadow:0 .2vh .6vh rgba(0,0,0,.8)}
+.bib.on,.sld.on{opacity:1}
+.bref{font-size:3.6vh;font-weight:700;color:#ffd39c;text-align:center;margin-bottom:2vh;letter-spacing:.02em}
+.bcols{flex:1;min-height:0;display:grid;gap:4vw;align-items:start;align-content:center}
+.bcols.two{grid-template-columns:1fr 1fr}
+.bcol{display:flex;flex-direction:column;gap:1.4vh;min-height:0}
+.bcol .bt{font-weight:600;line-height:1.3;text-wrap:pretty}
+.bcol .bv{font-size:2.2vh;font-weight:700;color:#9db7ff;letter-spacing:.08em}
+.bcopy{font-size:1.5vh;color:rgba(255,255,255,.65);text-align:center;margin-top:1.6vh;text-shadow:none}
+/* announcement slides */
+.sld{align-items:center;justify-content:center;text-align:center;gap:2.4vh}
+.sh{font-weight:800;line-height:1.1;text-wrap:balance}
+.sd{display:flex;flex-direction:column;gap:.6vh;color:#e4e8f0;font-weight:500}
+/* countdown */
+.cd{position:absolute;right:3vw;bottom:4vh;display:flex;align-items:center;gap:1.4vw;padding:1.4vh 1.6vw;border-radius:1.6vh;background:rgba(0,0,0,.5);z-index:15}
+.cd span{font-size:1.9vh;color:#c7d2e8;text-align:right;line-height:1.2}.cd b{font-size:6vh;font-variant-numeric:tabular-nums}
+#sCd{padding:.4vh 1.2vw;border-radius:1vh;background:#16233f;color:#cfe0ff}
+#sRows.plain{font-family:"Segoe UI",Arial,sans-serif;white-space:normal}
+#sRows.plain .w{line-height:1.3}
+#sNext{white-space:nowrap}

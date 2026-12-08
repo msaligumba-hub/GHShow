@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const songbook = require('./songbook');
 
-const SECRET_KEYS = ['token', 'me', 'apiBibleKey'];
+const SECRET_KEYS = ['token', 'me', 'apiBibleKey', 'deviceId'];
 
 function snapshot({ version, library, config, extras }) {
   const cfg = { ...config };
