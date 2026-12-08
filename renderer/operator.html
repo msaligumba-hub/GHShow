@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; img-src 'self' file: data:; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; font-src 'self' data:; img-src 'self' file: data: https://i.ytimg.com; frame-src http://127.0.0.1:* http://localhost:* 'self'; media-src 'self' file:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <title>GH Show</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="operator.css">
@@ -73,7 +73,7 @@
       <div id="mFolders" class="mfolders"></div>
       <div class="mpath"><span class="muted">Media</span> › <b id="mFolderName">All files</b><span class="sp"></span><button id="mRename" class="link">Rename</button><button id="mDelFolder" class="link">Delete</button></div>
       <div id="mDrop" class="mdrop"><b id="mAddLabel">+ Add files</b><small>or drag files or a whole folder here · JPG, PNG, MP4</small></div>
-      <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button></div>
+      <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button><button id="mYt">▶ YouTube link…</button></div>
       <div id="mGrid" class="mgrid"></div>
       <p class="muted small">Click a file to cue it in Next. Nothing reaches the projector until you press Go live.</p>
     </section>
@@ -111,6 +111,7 @@
       <div class="phead"><span class="badge next">NEXT · CUED</span><b id="cueName"></b><span id="cueSound" class="sound" hidden>🔊 Has sound</span></div>
       <div class="cuepv" id="cuePv"></div>
       <div class="msgrow"><select id="cueStart" aria-label="When it goes live"><option value="pause">Wait on the first frame</option><option value="play">Play right away</option><option value="loop">Loop</option><option value="bg">Use as the background behind words</option></select><button id="cueMute">🔇 Preview muted</button></div>
+      <p id="cueYt" class="muted small" hidden>Plays from YouTube, so it needs internet. The preview here is muted; press play in it to check the video before Go live.</p>
       <div class="msgrow"><button id="cueGo" class="primary">Go live ▶ <small>(Enter)</small></button><button id="cueRemove">Remove</button></div>
       <span class="muted small">Cued only. The projector hasn't changed.</span>
     </div>
@@ -361,6 +362,14 @@
       <p id="phFollowNote" class="muted small"></p>
     </div>
   </div>
+</dialog>
+
+<dialog id="ytDlg">
+  <div class="dlghead"><h2>Add a YouTube video</h2><button id="ytCancel">Cancel</button></div>
+  <label class="field">Paste the YouTube link<input id="ytLink" placeholder="https://youtu.be/… or https://www.youtube.com/watch?v=…" autocomplete="off"></label>
+  <p class="muted small">On YouTube: Share → Copy. A link with a start time (…?t=90) starts there. GH Show doesn't download the video: it plays from YouTube, so the computer needs internet, and YouTube may show an ad before some videos. Some owners don't allow their videos to play outside YouTube.</p>
+  <p class="err" id="ytErr"></p>
+  <div class="btnrow"><button id="ytAdd" class="primary">Add and cue</button></div>
 </dialog>
 
 <dialog id="quickDlg">

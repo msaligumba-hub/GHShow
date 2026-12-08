@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>GH Show video</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p,iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#ffb35c;font:600 3vh Inter,"Segoe UI",sans-serif;text-align:center;padding:4vh}</style></head>
+<body><div id="p"></div><div id="err"></div>
+<script>
+// Plays one YouTube video full screen. The GH Show window around it sends play, pause and restart.
+var q = new URLSearchParams(location.search), player = null, want = q.get('state') || 'play';
+var start = +q.get('start') || 0, loop = q.get('loop') === '1', mute = q.get('mute') === '1', preview = q.get('preview') === '1';
+function tell(m) { try { parent.postMessage(Object.assign({ ghyt: true }, m), '*'); } catch (e) {} }
+window.onYouTubeIframeAPIReady = function () {
+  player = new YT.Player('p', {
+    videoId: q.get('v'), host: 'https://www.youtube-nocookie.com',
+    playerVars: { autoplay: preview ? 0 : 1, controls: preview ? 1 : 0, rel: 0, modestbranding: 1, iv_load_policy: 3, playsinline: 1, disablekb: 1, fs: 0, start: start, origin: location.origin },
+    events: {
+      onReady: function (e) { if (mute || preview) e.target.mute(); else { e.target.unMute(); e.target.setVolume(100); } if (!preview) { if (want === 'pause') e.target.pauseVideo(); else e.target.playVideo(); } tell({ ready: true, duration: e.target.getDuration() }); },
+      onStateChange: function (e) { if (e.data === 0) { if (loop) { player.seekTo(start, true); player.playVideo(); } else tell({ ended: true }); } },
+      onError: function (e) {
+        var why = { 2: 'This YouTube link is not valid.', 5: 'This video cannot play here.', 100: 'This video was removed or is private.', 101: 'The owner does not allow this video to play outside YouTube.', 150: 'The owner does not allow this video to play outside YouTube.', 153: 'YouTube refused to play here.' }[e.data] || 'YouTube could not play this video.';
+        if (preview) { var d = document.getElementById('err'); d.textContent = why; d.style.display = 'flex'; }
+        tell({ error: why });
+      }
+    }
+  });
+};
+window.addEventListener('message', function (e) {
+  var m = e.data || {}; if (!player || !player.playVideo) { if (m.cmd) want = m.cmd === 'pause' ? 'pause' : 'play'; return; }
+  if (m.cmd === 'play') player.playVideo();
+  if (m.cmd === 'pause') player.pauseVideo();
+  if (m.cmd === 'restart') { player.seekTo(start, true); player.playVideo(); }
+  if (m.cmd === 'fade') { var v = 100, t = setInterval(function () { v -= 8; if (v <= 0) { clearInterval(t); player.pauseVideo(); } else player.setVolume(v); }, 50); }
+});
+var s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s);
+setTimeout(function () { if (!player) { tell({ error: "Can't reach YouTube. Check the internet connection." }); if (preview) { var d = document.getElementById('err'); d.textContent = "Can't reach YouTube. Check the internet connection."; d.style.display = 'flex'; } } }, 8000);
+</script></body></html>

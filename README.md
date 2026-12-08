@@ -79,6 +79,10 @@ Verses and slides can be added to a service with **+ Add to this service**; they
 - **Logo**: the church seal or any picture or short video, centered or full screen, and what the stage screen shows.
 - **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License).
 
+## YouTube videos
+
+Media tab → **▶ YouTube link…** → paste the link (Share → Copy on YouTube). It goes into the **YouTube** folder and is cued in Next, with a muted preview you can play to check it. **Go live** plays it full screen on the projector with sound; Pause and Restart are next to the live preview, and **K** pauses. Nothing is downloaded: the computer needs internet, YouTube may show an ad first, and some owners block playing outside YouTube (the preview tells you). The OBS main-screen link shows it muted (take the sound from the mixer).
+
 ## OBS, phones and quick messages
 
 - **OBS on the other computer:** ⚙ Settings → **Connect OBS and phones…** shows two links. In OBS, add a **Browser** source, paste a link, width 1920, height 1080.

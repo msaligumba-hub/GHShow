@@ -95,8 +95,8 @@ function send() {
     message: stageMessage || (qmsg ? `${qmsg.icon || ''} ${qmsg.text}`.trim() : ''), stopped,
   };
   drawPreview($('pvLive'), projector);
-  $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
-  $('mediaCtl').hidden = !(pm === 'media' && liveMedia && liveMedia.type === 'video');
+  $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
+  $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || liveMedia.type === 'youtube'));
   if (pm === 'media' && liveMedia) { $('mediaName').textContent = liveMedia.name; $('mPlay').textContent = liveMedia.state === 'play' ? 'Pause' : 'Play'; }
   if (!practice) window.gh.show({ projector, stage, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
@@ -767,16 +767,16 @@ function mediaItems(folder) {
   return mediaLib.items.filter((x) => folder === 'All files' || x.folder === folder);
 }
 function drawMedia() {
-  const folders = ['All files', ...mediaLib.folders, 'Built-in'];
+  const folders = ['All files', 'Built-in', ...mediaLib.folders];
   if (!folders.includes(mFolder)) mFolder = 'All files';
-  $('mFolders').innerHTML = folders.map((f) => `<button class="${f === mFolder ? 'on' : ''}" data-f="${esc(f)}">📁 ${esc(f)} <small>${mediaItems(f).length}</small></button>`).join('') + '<button class="new" id="mNewFolder">+ New folder</button>';
-  $('mFolderName').textContent = mFolder;
+  $('mFolders').innerHTML = folders.map((f) => `<button class="${f === mFolder ? 'on' : ''}" data-f="${esc(f)}">${f === 'YouTube' ? '▶' : '📁'} ${esc(f === 'Built-in' ? 'Built-in backgrounds' : f)} <small>${mediaItems(f).length}</small></button>`).join('') + '<button class="new" id="mNewFolder">+ New folder</button>';
+  $('mFolderName').textContent = mFolder === 'Built-in' ? 'Built-in backgrounds' : mFolder;
   const own = !['All files', 'Built-in'].includes(mFolder);
   $('mRename').hidden = $('mDelFolder').hidden = !own;
   $('mAddLabel').textContent = `+ Add files to ${own ? mFolder : 'a folder'}`;
   const items = mediaItems(mFolder);
   $('mGrid').innerHTML = items.length ? items.map((x) => `<button class="mtile${cue && cue.id === x.id ? ' cued' : ''}${liveMedia && liveMedia.id === x.id ? ' live' : ''}" data-mid="${esc(x.id)}" title="${esc(x.name)}">
-      <span class="th">${x.type === 'video' ? `<video src="${x.url}" muted preload="metadata"></video>` : `<img src="${x.url}" alt="" loading="lazy">`}<span class="k">${x.type === 'video' ? 'VIDEO' : 'IMAGE'}</span>${x.sound ? '<span class="snd">🔊</span>' : ''}</span>
+      <span class="th">${x.type === 'video' ? `<video src="${x.url}" muted preload="metadata"></video>` : `<img src="${x.url}" alt="" loading="lazy">`}<span class="k${x.type === 'youtube' ? ' yt' : ''}">${{ video: 'VIDEO', youtube: 'YOUTUBE', image: 'IMAGE' }[x.type] || 'IMAGE'}</span>${x.sound ? '<span class="snd">🔊</span>' : ''}</span>
       <b>${esc(x.name)}</b>${x.builtIn ? '' : `<span class="more" data-more="${esc(x.id)}" role="button" aria-label="More for ${esc(x.name)}">⋯</span>`}</button>`).join('')
     : '<p class="muted small">No files here yet.</p>';
   detectSounds();
@@ -803,8 +803,14 @@ function setCue(x) {
   $('cueBox').hidden = !x; $('nextBox').hidden = !!x;
   if (x) {
     $('cueName').textContent = x.name; $('cueSound').hidden = !x.sound;
-    $('cuePv').innerHTML = x.type === 'video' ? `<video src="${x.url}" muted controls preload="auto"></video>` : `<img src="${x.url}" alt="">`;
-    $('cueStart').value = x.type === 'image' ? 'play' : x.sound ? 'pause' : 'loop';
+    const port = (phones && phones.port) || 5050;
+    $('cuePv').innerHTML = x.type === 'youtube'
+      ? (cfg.serverOn === false ? '<p class="muted small" style="padding:10px">YouTube needs GH Show\'s web server. Turn it on in ⚙ Settings → OBS and phones.</p>' : `<iframe src="http://127.0.0.1:${port}/app/web/yt.html?v=${encodeURIComponent(x.ytId)}&start=${x.start || 0}&preview=1" allow="autoplay; encrypted-media" style="width:100%;aspect-ratio:16/9;border:0;display:block"></iframe>`)
+      : x.type === 'video' ? `<video src="${x.url}" muted controls preload="auto"></video>` : `<img src="${x.url}" alt="">`;
+    $('cueStart').querySelector('[value=bg]').hidden = x.type === 'youtube';
+    $('cueStart').value = x.type === 'image' || x.type === 'youtube' ? 'play' : x.sound ? 'pause' : 'loop';
+    $('cueMute').hidden = x.type === 'youtube';
+    $('cueYt').hidden = x.type !== 'youtube';
     $('cueMute').textContent = '🔇 Preview muted';
   }
   drawMedia();
@@ -819,11 +825,12 @@ function goLiveCue() {
   }
   if (loop) endLoop(true);
   stopped = false; mode = 'media';
-  liveMedia = { id: x.id, name: x.name, type: x.type, url: x.url, start: how, state: how === 'pause' ? 'pause' : 'play', loop: how === 'loop', seq: ++mediaSeq };
+  if (x.type === 'youtube' && !navigator.onLine) { toast('This computer is offline, so YouTube cannot play.'); return; }
+  liveMedia = { id: x.id, name: x.name, type: x.type, url: x.url, ytId: x.ytId, ytStart: x.start || 0, port: (phones && phones.port) || 5050, start: how, state: how === 'pause' ? 'pause' : 'play', loop: how === 'loop', seq: ++mediaSeq };
   syncModeButtons(); setCue(null); send(); drawMedia();
 }
 function mediaCmd(c) {
-  if (mode !== 'media' || !liveMedia || liveMedia.type !== 'video') return;
+  if (mode !== 'media' || !liveMedia || (liveMedia.type !== 'video' && liveMedia.type !== 'youtube')) return;
   if (c === 'toggle') liveMedia.state = liveMedia.state === 'play' ? 'pause' : 'play';
   if (c === 'restart') { liveMedia.seq = ++mediaSeq; liveMedia.restart = Date.now(); liveMedia.state = 'play'; }
   send();
@@ -841,6 +848,24 @@ $('mRename').onclick = async () => { const n = prompt('New name for this folder:
 $('mDelFolder').onclick = async () => { const n = mediaItems(mFolder).length; if (!confirm(`Delete the folder "${mFolder}"${n ? ` and the ${n} file${n === 1 ? '' : 's'} in it` : ''}? Files are removed from GH Show only; your original files stay where they were.`)) return; mediaLib = await window.gh.invoke('media-folder', { action: 'delete', name: mFolder }); mFolder = 'All files'; drawMedia(); };
 const addTarget = () => (['All files', 'Built-in'].includes(mFolder) ? (mediaLib.folders[0] || 'Backgrounds') : mFolder);
 $('mAdd').onclick = async () => { const r = await window.gh.invoke('media-add', { folder: addTarget() }); if (r) { mediaLib = r; drawMedia(); toast(`Added ${r.added.length} file${r.added.length === 1 ? '' : 's'}.`); } };
+// YouTube links: nothing is downloaded; the video plays from YouTube when it goes live
+function openYt() { $('ytLink').value = ''; $('ytErr').textContent = ''; $('ytDlg').showModal(); setTimeout(() => $('ytLink').focus(), 50); }
+$('mYt').onclick = openYt;
+$('ytCancel').onclick = () => $('ytDlg').close();
+$('ytLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ytAdd').click(); });
+$('ytAdd').onclick = async () => {
+  $('ytErr').textContent = 'Adding…';
+  try {
+    const r = await window.gh.invoke('media-youtube', { link: $('ytLink').value, folder: ['All files', 'Built-in'].includes(mFolder) ? 'YouTube' : mFolder });
+    mediaLib = r; const x = mediaLib.items.find((i) => i.id === r.added[0].id);
+    mFolder = x.folder; $('ytDlg').close(); setCue(x); toast(`Added "${x.name}". It is cued: check it in Next, then Go live.`);
+  } catch (e) { $('ytErr').textContent = errText(e); }
+};
+// messages from the YouTube player (errors, video ended)
+window.addEventListener('message', (e) => {
+  const m = e.data || {}; if (!m.ghyt) return;
+  if (m.error) toast(m.error);
+});
 $('mAddFolder').onclick = async () => { const r = await window.gh.invoke('media-add', { wholeFolder: true }); if (r) { mediaLib = r; mFolder = r.added[0] ? r.added[0].folder : mFolder; drawMedia(); toast(`Added ${r.added.length} file${r.added.length === 1 ? '' : 's'}.`); } };
 $('mDrop').ondragover = (e) => { e.preventDefault(); $('mDrop').classList.add('over'); };
 $('mDrop').ondragleave = () => $('mDrop').classList.remove('over');

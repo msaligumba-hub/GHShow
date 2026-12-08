@@ -1,6 +1,8 @@
 // GH Show — main process: windows, screens, saving, and GH Song Book sync.
 'use strict';
 const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, session } = require('electron');
+// videos (including YouTube) start with sound on the projector without a click
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -507,6 +509,22 @@ ipcMain.handle('media-add', async (e, { folder, wholeFolder }) => {
 ipcMain.handle('media-drop', (e, { paths, folder }) => ({ added: media.addFiles(paths, folder), ...media.list() }));
 ipcMain.handle('media-folder', (e, { action, name, to }) => (action === 'add' ? media.addFolder(name) : action === 'rename' ? media.renameFolder(name, to) : media.deleteFolder(name)));
 ipcMain.handle('media-update', (e, { id, patch }) => media.update(id, patch));
+ipcMain.handle('media-youtube', async (e, { link, folder }) => {
+  const v = parseYouTube(link);
+  if (!v) throw new Error('That is not a YouTube link. Copy it from the Share button on YouTube.');
+  let title = '';
+  try { const r = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v.id)); if (r.ok) title = (await r.json()).title || ''; else if (r.status === 401 || r.status === 403) throw new Error('This video does not allow playing outside YouTube (the owner turned off embedding).'); }
+  catch (err) { if (/embedding/.test(err.message)) throw err; }
+  return media.addYouTube({ ytId: v.id, start: v.start, name: title || 'YouTube video', folder });
+});
+function parseYouTube(link) {
+  const t = String(link || '').trim();
+  const m = t.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/|v\/))([\w-]{11})/i) || t.match(/^([\w-]{11})$/);
+  if (!m) return null;
+  const tm = t.match(/[?&](?:t|start)=(?:(\d+)h)?(?:(\d+)m)?(\d+)s?/);
+  const start = tm ? (+(tm[1] || 0)) * 3600 + (+(tm[2] || 0)) * 60 + (+tm[3]) : 0;
+  return { id: m[1], start };
+}
 ipcMain.handle('media-remove', (e, { id }) => media.remove(id));
 
 /* ---------------- OBS, phones and the worship leader ---------------- */
@@ -578,18 +596,14 @@ app.whenReady().then(() => {
   for (const k of ['theme', 'logo']) config[k] = { ...DEFAULT_CONFIG[k], ...(config[k] || {}) };
   library = store.read('library.json', { songs: [], schedule: [], services: {}, syncedAt: 0 });
   media = new Media(path.join(store.dir, 'media'), store, () => library, () => saveLibrary());
-  // first start: put the built-in backgrounds into the Media tab too, so they can be cued like any picture or video
-  if (!library.mediaSeeded) {
+  // 0.7.2 copied the built-in backgrounds into the Media tab; they already show under "Built-in backgrounds", so remove the copies
+  if (library.mediaSeeded === true) {
     try {
-      const dir = backgroundsDir();
-      const files = fs.readdirSync(dir).sort().map((f) => path.join(dir, f));
-      const pics = files.filter((f) => /\.(jpe?g|png|webp)$/i.test(f)), vids = files.filter((f) => /\.(mp4|webm)$/i.test(f));
-      if (pics.length || vids.length) {
-        if (pics.length) media.addFiles(pics, 'Backgrounds');
-        if (vids.length) media.addFiles(vids, 'Moving backgrounds');
-        library.mediaSeeded = true; saveLibrary();
-      }
-    } catch (e) { console.log('media seed', e.message); }
+      const names = new Set(fs.readdirSync(backgroundsDir()).map((f) => f.replace(/\.[^.]+$/, '')));
+      for (const x of media.data().items.filter((i) => (i.folder === 'Backgrounds' || i.folder === 'Moving backgrounds') && names.has(i.name))) media.remove(x.id);
+      const m = media.data(); if (!m.items.some((i) => i.folder === 'Moving backgrounds')) m.folders = m.folders.filter((f) => f !== 'Moving backgrounds');
+    } catch (e) { /* ignore */ }
+    library.mediaSeeded = 'cleaned'; saveLibrary();
   }
   // let the text style editor list the fonts installed on this computer
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'local-fonts' || perm === 'clipboard-sanitized-write'));

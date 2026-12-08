@@ -41,6 +41,7 @@ function showMedia(m) {
     mediaKey = '';
     host.classList.remove('on');
     const el = mediaEl; mediaEl = null;
+    if (el && el.tagName === 'IFRAME') { try { el.contentWindow.postMessage({ cmd: 'fade' }, '*'); } catch (e) { /* gone */ } }
     if (el && el.tagName === 'VIDEO') { let v = el.volume; clearInterval(fadeT); fadeT = setInterval(() => { v = Math.max(0, v - 0.08); el.volume = v; if (v <= 0) { clearInterval(fadeT); el.pause(); } }, 50); }
     setTimeout(() => { if (!mediaKey) host.replaceChildren(); }, 800);
     return;
@@ -49,11 +50,22 @@ function showMedia(m) {
   if (key !== mediaKey) {
     mediaKey = key;
     clearInterval(fadeT);
-    const el = document.createElement(m.type === 'video' ? 'video' : 'img');
-    el.src = m.url;
+    const yt = m.type === 'youtube';
+    const el = document.createElement(yt ? 'iframe' : m.type === 'video' ? 'video' : 'img');
+    if (yt) {
+      // GH Show's own web server hosts the player page, so YouTube sees a normal web address
+      const web = new URLSearchParams(location.search).get('web') === '1';
+      const base = location.protocol === 'file:' ? `http://127.0.0.1:${m.port || 5050}` : '';
+      el.src = `${base}/app/web/yt.html?v=${encodeURIComponent(m.ytId)}&start=${m.ytStart || 0}&loop=${m.loop ? 1 : 0}&state=${m.state}&mute=${web || role === 'stage' ? 1 : 0}`;
+      el.allow = 'autoplay; encrypted-media'; el.setAttribute('frameborder', '0');
+    } else el.src = m.url;
     if (m.type === 'video') { el.loop = !!m.loop; el.playsInline = true; el.preload = 'auto'; el.volume = 1; }
     host.replaceChildren(el); mediaEl = el;
     requestAnimationFrame(() => host.classList.add('on'));
+  }
+  if (mediaEl && mediaEl.tagName === 'IFRAME') {
+    const k = m.state + '|' + (m.restart || 0);
+    if (mediaEl.dataset.k !== k) { const first = !mediaEl.dataset.k; mediaEl.dataset.k = k; if (!first) mediaEl.contentWindow.postMessage({ cmd: m.restart && m.restart > (+mediaEl.dataset.r || 0) ? 'restart' : m.state }, '*'); mediaEl.dataset.r = m.restart || 0; }
   }
   if (mediaEl && mediaEl.tagName === 'VIDEO') {
     if (m.state === 'play' && mediaEl.paused) mediaEl.play().catch(() => {});
