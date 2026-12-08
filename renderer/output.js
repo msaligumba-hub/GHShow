@@ -10,12 +10,18 @@ const STYLE_SIZE = { S: 6, M: 7.5, L: 9, XL: 11 };
 const WEIGHT = { Regular: 500, Bold: 700, Extra: 900 };
 function applyStyle(el, st) {
   el.className = 'lyrics';
+  for (const k of ['left', 'top', 'width', 'height', 'right', 'bottom', 'textAlign', 'alignItems']) el.style[k] = '';
   if (!st) return;
   el.style.fontFamily = `"${st.font}", "Segoe UI", Arial, sans-serif`;
   el.style.fontWeight = WEIGHT[st.weight] || 700;
   el.style.color = st.color || '#fff';
   el.style.textTransform = st.caps ? 'uppercase' : 'none';
-  el.classList.add('pos-' + String(st.pos || 'Center').toLowerCase());
+  if (st.pos === 'Custom' && st.box) {
+    // moved by hand in the text style editor (percent of the screen)
+    el.classList.add('pos-custom');
+    Object.assign(el.style, { left: st.box.x + '%', top: st.box.y + '%', width: st.box.w + '%', height: st.box.h + '%', right: 'auto', bottom: 'auto' });
+  } else el.classList.add('pos-' + String(st.pos || 'Center').toLowerCase());
+  if (st.align) { el.style.textAlign = st.align.toLowerCase(); el.style.alignItems = { Left: 'flex-start', Center: 'center', Right: 'flex-end' }[st.align] || ''; }
   if (st.eff === 'None') el.classList.add('eff-none'); else if (st.eff === 'Outline') el.classList.add('eff-outline');
 }
 let logoKey = '';
@@ -127,7 +133,7 @@ function showProjector(p) {
     next.replaceChildren(...(text ? p.lines || [] : []).map((l) => { const s = document.createElement('span'); s.textContent = l; return s; }));
     applyStyle(next, p.style);
     [cur, next].forEach((x) => x.classList.toggle('cut', cut));
-    if (text) { fit(next, p.style ? STYLE_SIZE[p.style.size] || 9 : SIZE[p.textSize] || 9); next.classList.add('on'); }
+    if (text) { fit(next, p.style ? (STYLE_SIZE[p.style.size] || 9) * (p.style.scale || 1) : SIZE[p.textSize] || 9); next.classList.add('on'); }
     cur.classList.remove('on');
     front = next.id;
   }

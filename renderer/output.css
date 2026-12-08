@@ -74,3 +74,4 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;cursor
 .stlogo.on{opacity:1}.stlogo img,.stlogo video{max-width:50vw;max-height:60vh}
 #msg.top{top:0;bottom:auto;border-top:0;border-bottom:.5vh solid #ffb35c}
 #msg{z-index:30}
+.lyrics.pos-custom{padding:1vh 2vw}

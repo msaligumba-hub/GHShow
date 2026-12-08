@@ -79,6 +79,10 @@ Verses and slides can be added to a service with **+ Add to this service**; they
 - **Logo**: the church seal or any picture or short video, centered or full screen, and what the stage screen shows.
 - **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License).
 
+## Templates (the look of a song)
+
+Above each song: **Template ▾** gives every slide of that song a look in one click, and **Edit look…** opens the editor. In the editor you can drag the words to any spot on the screen (drag the corner to resize), set the size, font, line-up, color and effect, and keep the current background with it. **Save as my template…** stores it under My templates so any song can use it. Change a template and click **Update "name"**: every song using it changes too.
+
 ## YouTube and Facebook videos
 
 Media tab → **▶ YouTube or Facebook link…** → paste the link (Share → Copy link). Facebook videos, reels and lives must be **Public**. It goes into the **YouTube** folder and is cued in Next, with a muted preview you can play to check it. **Go live** plays it full screen on the projector with sound; Pause and Restart are next to the live preview, and **K** pauses. Nothing is downloaded: the computer needs internet, YouTube may show an ad first, and some owners block playing outside YouTube (the preview tells you). The OBS main-screen link shows it muted (take the sound from the mixer).

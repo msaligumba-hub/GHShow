@@ -86,8 +86,10 @@
 
   <main class="mid">
     <div class="songhead">
-      <div><h1 id="songTitle">Pick a song</h1><p id="songSub" class="muted"></p></div>
+      <div class="shmain"><h1 id="songTitle">Pick a song</h1><p id="songSub" class="muted"></p>
+        <div class="tplrow"><label class="tplpick" id="tplPickRow" hidden title="Template for this song">Template <select id="tplPick" aria-label="Template for this song"></select></label><button id="tplEdit" class="link" hidden title="Change the look of this song">Edit look…</button></div></div>
       <button id="itemAdd" hidden>+ Add to this service</button>
+
       <span class="hint">Space next · 1–9 verse · C chorus · B bridge · Esc clear</span>
     </div>
     <div id="loopBar" class="loopbar" hidden><span>Before-service countdown · starts in <b id="loopLeft">—</b></span><button id="loopStop">Stop countdown</button></div>
@@ -274,16 +276,22 @@
     <div>
       <h3>Templates · click one to start</h3>
       <div id="stTpls" class="tpls"></div>
-      <h3>Preview</h3>
-      <div id="stPrev" class="stprev"><div class="stbox"><span>Amazing grace! How sweet the sound</span><span>That saved a wretch like me!</span></div></div>
+      <h3 id="myTplHead">My templates</h3>
+      <div id="stMine" class="tpls"></div>
+      <div class="btnrow" style="margin-top:8px"><button id="stSaveTpl">Save as my template…</button><button id="stUpdTpl" hidden>Update "<span id="stUpdName"></span>"</button></div>
+      <h3>Preview · drag the words to move them, drag the corner to resize</h3>
+      <div id="stPrev" class="stprev"><div class="stbox"><span>Amazing grace! How sweet the sound</span><span>That saved a wretch like me!</span><i class="stgrip" title="Drag to resize"></i></div></div>
+      <label class="check"><input type="checkbox" id="stBg"> Keep the current background with this look</label>
     </div>
     <div class="stctl">
       <h3>Size</h3><div class="seg" id="stSize"></div>
+      <label class="field inl">Fine size <input type="range" id="stScale" min="60" max="160" step="5"> <span id="stScaleV" class="muted small"></span></label>
       <h3>Boldness</h3><div class="seg" id="stWeight"></div>
       <h3>Font · on this computer</h3>
       <input id="stFontSearch" placeholder="Search fonts" aria-label="Search fonts">
       <div id="stFonts" class="fonts"></div>
       <h3>Position</h3><div class="seg" id="stPos"></div>
+      <h3>Line up</h3><div class="seg" id="stAlign"></div>
       <h3>Make it readable</h3><div class="seg" id="stEff"></div>
       <h3>Color and case</h3><div class="btnrow" id="stColors"></div>
     </div>

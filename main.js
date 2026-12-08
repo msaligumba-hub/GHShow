@@ -49,7 +49,8 @@ const DEFAULT_CONFIG = {
   // how words look on the projector (Settings → Text style)
   textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
   bibleStyle: { tpl: 'Scripture', size: 'M', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
-  songStyles: {},           // songId -> style for "this song only"
+  songStyles: {},           // songId -> style for "this song only", or { ref: template name }
+  myTemplates: [],          // [{ name, style }] saved by the team, like FreeShow templates
   favoriteFonts: ['Inter', 'Merriweather'],
   theme: { mode: 'Dark', accent: '#ffb35c', big: false, phones: true },
   logo: { id: 'seal', size: 'Centered', bg: '#000000', stage: 'stage', obs: 'none' },

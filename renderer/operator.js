@@ -72,7 +72,8 @@ function shiftFor(s) {
 }
 function keyFor(s) { if (!s || s.kind) return ''; const k = shiftFor(s); return s.key ? S.keyName(s.key, k) || s.key : ''; }
 function bgObj(sl) {
-  const want = (sl && sl.bg) || (sl && sl.bible && cfg.bibleBackground) || cfg.background;
+  const st = sl && !sl.bible && !sl.slide ? songStyle(liveSong) : null;
+  const want = (sl && sl.bg) || (sl && sl.bible && cfg.bibleBackground) || (st && st.bg) || cfg.background;
   if (want && want.media) { const m = mediaLib.items.find((x) => x.id === want.media); if (m) return { type: m.type, url: m.url }; }
   const f = want && bgs.find((b) => b.file === want.file);
   return f ? { type: f.type, url: f.url } : null;
@@ -250,8 +251,29 @@ function openSong(s) {
   const k = keyFor(s);
   $('songSub').textContent = s.kind ? s.sub || '' : [s.artist, k && 'Key ' + k].filter(Boolean).join(' · ');
   $('itemAdd').hidden = !s.kind || !s.entry || setEntries().some((e) => e.key === s.id);
+  drawTplPick();
   drawCards(); drawSet(); drawNext();
 }
+// "Template" above a song: one click gives every slide of the song that look
+function drawTplPick() {
+  const ok = song && !song.kind;
+  $('tplPickRow').hidden = $('tplEdit').hidden = !ok;
+  if (!ok) return;
+  const own = (cfg.songStyles || {})[song.id];
+  const cur = !own ? '' : own.ref ? own.ref : '__own';
+  const opt = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
+  $('tplPick').innerHTML = opt('', 'Default (all songs)') + (own && !own.ref ? opt('__own', 'Own look for this song') : '')
+    + ((cfg.myTemplates || []).length ? `<optgroup label="My templates">${cfg.myTemplates.map((t) => opt(t.name, t.name)).join('')}</optgroup>` : '')
+    + `<optgroup label="Built in">${STYLE_TPLS.map((t) => opt(t[0], t[0])).join('')}</optgroup>`;
+}
+$('tplPick').onchange = async () => {
+  const v = $('tplPick').value; if (v === '__own') return;
+  const ss = { ...(cfg.songStyles || {}) };
+  if (v) ss[song.id] = { ref: v }; else delete ss[song.id];
+  cfg = await window.gh.invoke('set-config', { songStyles: ss });
+  drawTplPick(); send(); toast(v ? `"${song.title}" now uses ${v}.` : `"${song.title}" uses the default look.`);
+};
+$('tplEdit').onclick = () => openStyle(true);
 function drawCards() {
   const host = $('cards');
   if (!song) { host.innerHTML = '<div class="empty">Pick a song from the set list or the Songs tab.</div>'; return; }
@@ -698,12 +720,20 @@ const STYLE_TPLS = [
 ];
 const BUNDLED_FONTS = ['Inter', 'Montserrat', 'Merriweather', 'Space Grotesk'];
 const WEIGHT = { Regular: 500, Bold: 700, Extra: 900 };
-function styleFor(sl) {
-  if (sl && sl.bible) return cfg.bibleStyle;
-  const own = liveSong && cfg.songStyles && cfg.songStyles[liveSong.id];
-  return own || cfg.textStyle;
+// a template is found by name among the built-in ones and the team's own
+function tplByName(n) {
+  const mine = (cfg.myTemplates || []).find((t) => t.name === n); if (mine) return { ...mine.style, tpl: n };
+  const b = STYLE_TPLS.find((t) => t[0] === n); return b ? { ...b[2], tpl: n } : null;
 }
-let stDraft = null, sysFonts = null;
+function resolveStyle(st) { return st && st.ref ? tplByName(st.ref) || cfg.textStyle : st; }
+function songStyle(s) { return resolveStyle((s && cfg.songStyles && cfg.songStyles[s.id]) || null) || resolveStyle(cfg.textStyle); }
+function styleFor(sl) {
+  if (sl && sl.bible) return resolveStyle(cfg.bibleStyle);
+  if (sl && sl.slide) return resolveStyle(cfg.textStyle);
+  return songStyle(liveSong);
+}
+let stDraft = null, sysFonts = null, stBase = null;   // stBase: the team template being edited, if any
+const isMyTpl = (n) => (cfg.myTemplates || []).some((t) => t.name === n);
 async function loadFonts() {
   if (sysFonts) return sysFonts;
   try { const list = await window.queryLocalFonts(); sysFonts = [...new Set(list.map((f) => f.family))].sort((a, b) => a.localeCompare(b)); }
@@ -718,30 +748,94 @@ function drawStyle() {
   const st = stDraft;
   $('stTpls').innerHTML = STYLE_TPLS.map(([n, use, x]) => `<button class="tpl${st.tpl === n ? ' on' : ''}" data-tpl="${n}"><span class="tt"><span style="${cssStyle(x, 0.8)}">${x.caps ? 'GRACE' : 'Grace'}</span></span><span class="n">${n}</span><small>${use}</small></button>`).join('');
   const seg = (host, opts, key) => { $(host).innerHTML = opts.map((o) => `<button class="${st[key] === o ? 'on' : ''}" data-k="${key}" data-v="${o}">${o}</button>`).join(''); };
-  seg('stSize', ['S', 'M', 'L', 'XL'], 'size'); seg('stWeight', ['Regular', 'Bold', 'Extra'], 'weight'); seg('stPos', ['Top', 'Center', 'Lower', 'Left'], 'pos'); seg('stEff', ['None', 'Shadow', 'Outline'], 'eff');
+  seg('stSize', ['S', 'M', 'L', 'XL'], 'size'); seg('stWeight', ['Regular', 'Bold', 'Extra'], 'weight'); seg('stPos', ['Top', 'Center', 'Lower', 'Left', 'Custom'], 'pos'); seg('stEff', ['None', 'Shadow', 'Outline'], 'eff');
+  if (!st.align) st.align = st.pos === 'Left' ? 'Left' : 'Center';
+  seg('stAlign', ['Left', 'Center', 'Right'], 'align');
+  $('stScale').value = Math.round((st.scale || 1) * 100); $('stScaleV').textContent = Math.round((st.scale || 1) * 100) + '%';
+  const mine = cfg.myTemplates || [];
+  $('stMine').innerHTML = mine.length ? mine.map((t) => `<button class="tpl${st.tpl === t.name ? ' on' : ''}" data-mytpl="${esc(t.name)}"><span class="tt"${t.style.bg ? ' style="background:#24324f"' : ''}><span style="${cssStyle(t.style, 0.8)}">${t.style.caps ? 'GRACE' : 'Grace'}</span></span><span class="n">${esc(t.name)}</span><small>${songsUsing(t.name)} song${songsUsing(t.name) === 1 ? '' : 's'}</small><span class="del" data-deltpl="${esc(t.name)}" role="button" title="Delete this template">✕</span></button>`).join('') : '<p class="muted small">None yet. Change the look, then click "Save as my template…". You can use it on any song.</p>';
+  if (stBase && !isMyTpl(stBase)) stBase = null;
+  $('stUpdTpl').hidden = !stBase; $('stUpdName').textContent = stBase || '';
+  $('stBg').checked = !!st.bg;
   $('stColors').innerHTML = [['White', '#ffffff'], ['Cream', '#fff1c9'], ['Gold', '#ffcf6b'], ['Sky', '#bfe3ff']].map(([n, h]) => `<button class="swatch${st.color === h ? ' on' : ''}" data-color="${h}" title="${n}" aria-label="${n}" style="width:36px;height:36px;padding:0;border-radius:50%;background:${h};border:3px solid ${st.color === h ? 'var(--accent)' : 'var(--line)'}"></button>`).join('') + `<button data-caps="1" class="${st.caps ? 'on' : ''}">ALL CAPS</button>`;
   const q = $('stFontSearch').value.trim().toLowerCase();
   const favs = cfg.favoriteFonts || [];
   const all = [...new Set([...favs, ...BUNDLED_FONTS, ...(sysFonts || [])])].filter((f) => !q || f.toLowerCase().includes(q)).slice(0, 300);
   $('stFonts').innerHTML = all.map((f) => `<button class="${st.font === f ? 'on' : ''}" data-font="${esc(f)}"><span style="font-family:'${esc(f)}'">${esc(f)}</span><small class="${favs.includes(f) ? 'fav' : ''}" data-fav="${esc(f)}" title="Favorite">${favs.includes(f) ? '★' : '☆'}</small><small>${BUNDLED_FONTS.includes(f) ? 'Built in' : ''}</small></button>`).join('');
   const box = $('stPrev').querySelector('.stbox');
-  box.setAttribute('style', ({ Top: 'left:8%;right:8%;top:6%;align-items:center;text-align:center', Center: 'left:8%;right:8%;top:50%;transform:translateY(-50%);align-items:center;text-align:center', Lower: 'left:4%;right:4%;bottom:6%;align-items:center;text-align:center;background:rgba(0,0,0,.5)', Left: 'left:7%;width:55%;top:50%;transform:translateY(-50%);align-items:flex-start;text-align:left' }[st.pos] || '') + ';' + cssStyle(st, 1.1));
+  box.classList.toggle('custom', st.pos === 'Custom');
+  const al = st.align ? `;text-align:${st.align.toLowerCase()};align-items:${{ Left: 'flex-start', Center: 'center', Right: 'flex-end' }[st.align]}` : '';
+  if (st.pos === 'Custom' && st.box) { box.setAttribute('style', `left:${st.box.x}%;top:${st.box.y}%;width:${st.box.w}%;height:${st.box.h}%;justify-content:center` + al + ';' + cssStyle(st, 1.1 * (st.scale || 1))); return; }
+  box.setAttribute('style', ({ Top: 'left:8%;right:8%;top:6%;align-items:center;text-align:center', Center: 'left:8%;right:8%;top:50%;transform:translateY(-50%);align-items:center;text-align:center', Lower: 'left:4%;right:4%;bottom:6%;align-items:center;text-align:center;background:rgba(0,0,0,.5)', Left: 'left:7%;width:55%;top:50%;transform:translateY(-50%);align-items:flex-start;text-align:left' }[st.pos] || '') + al + ';' + cssStyle(st, 1.1 * (st.scale || 1)));
 }
-async function openStyle() {
-  const where = song && !song.kind && cfg.songStyles && cfg.songStyles[song.id] ? 'song' : 'all';
+const songsUsing = (n) => Object.values(cfg.songStyles || {}).filter((x) => x && x.ref === n).length;
+// where each preset puts the words, as a box (percent), for when someone starts dragging
+const PRESET_BOX = { Top: { x: 8, y: 5, w: 84, h: 40 }, Center: { x: 8, y: 20, w: 84, h: 60 }, Lower: { x: 4, y: 68, w: 92, h: 27 }, Left: { x: 7, y: 20, w: 55, h: 60 } };
+(function dragBox() {
+  const prev = $('stPrev'); let drag = null;
+  prev.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest('.stbox'); if (!box) return;
+    if (stDraft.pos !== 'Custom') { stDraft.box = { ...(PRESET_BOX[stDraft.pos] || PRESET_BOX.Center) }; stDraft.pos = 'Custom'; stDraft.tpl = 'Custom'; drawStyle(); }
+    const r = prev.getBoundingClientRect();
+    drag = { resize: !!e.target.closest('.stgrip'), sx: e.clientX, sy: e.clientY, b: { ...stDraft.box }, r };
+    prev.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  prev.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = ((e.clientX - drag.sx) / drag.r.width) * 100, dy = ((e.clientY - drag.sy) / drag.r.height) * 100, b = drag.b;
+    const c = (v, lo, hi) => Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10;
+    stDraft.box = drag.resize ? { x: b.x, y: b.y, w: c(b.w + dx, 15, 100 - b.x), h: c(b.h + dy, 10, 100 - b.y) } : { x: c(b.x + dx, 0, 100 - b.w), y: c(b.y + dy, 0, 100 - b.h), w: b.w, h: b.h };
+    stDraft.tpl = 'Custom'; drawStyle();
+  });
+  const end = () => { drag = null; };
+  prev.addEventListener('pointerup', end); prev.addEventListener('pointercancel', end);
+})();
+async function openStyle(forSong) {
+  const where = song && !song.kind && (forSong || (cfg.songStyles && cfg.songStyles[song.id])) ? 'song' : 'all';
   $('stWhere').value = where;
-  stDraft = { ...(where === 'song' ? cfg.songStyles[song.id] : cfg.textStyle) };
+  stDraft = { ...(where === 'song' ? songStyle(song) : resolveStyle(cfg.textStyle)) };
+  stBase = isMyTpl(stDraft.tpl) ? stDraft.tpl : null;
   drawStyle(); $('styleDlg').showModal();
   await loadFonts(); drawStyle();
 }
 $('stWhere').onchange = () => {
   const w = $('stWhere').value;
   if (w === 'song' && (!song || song.kind)) { toast('Open a song first to give it its own style.'); $('stWhere').value = 'all'; return; }
-  stDraft = { ...(w === 'bible' ? cfg.bibleStyle : w === 'song' ? (cfg.songStyles || {})[song.id] || cfg.textStyle : cfg.textStyle) };
+  stDraft = { ...(w === 'bible' ? resolveStyle(cfg.bibleStyle) : w === 'song' ? songStyle(song) : resolveStyle(cfg.textStyle)) };
+  stBase = isMyTpl(stDraft.tpl) ? stDraft.tpl : null;
   drawStyle();
 };
-$('stTpls').onclick = (e) => { const b = e.target.closest('[data-tpl]'); if (!b) return; const t = STYLE_TPLS.find((x) => x[0] === b.dataset.tpl); stDraft = { ...t[2], tpl: t[0] }; drawStyle(); };
-for (const id of ['stSize', 'stWeight', 'stPos', 'stEff']) $(id).onclick = (e) => { const b = e.target.closest('[data-k]'); if (b) { stDraft[b.dataset.k] = b.dataset.v; stDraft.tpl = 'Custom'; drawStyle(); } };
+$('stTpls').onclick = (e) => { const b = e.target.closest('[data-tpl]'); if (!b) return; const t = STYLE_TPLS.find((x) => x[0] === b.dataset.tpl); stDraft = { ...t[2], tpl: t[0] }; stBase = null; drawStyle(); };
+for (const id of ['stSize', 'stWeight', 'stPos', 'stEff', 'stAlign']) $(id).onclick = (e) => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  stDraft[b.dataset.k] = b.dataset.v; stDraft.tpl = 'Custom';
+  if (b.dataset.k === 'pos' && b.dataset.v === 'Custom' && !stDraft.box) stDraft.box = { ...PRESET_BOX.Center };
+  if (b.dataset.k === 'pos' && b.dataset.v !== 'Custom') stDraft.align = b.dataset.v === 'Left' ? 'Left' : 'Center';
+  drawStyle();
+};
+$('stScale').oninput = () => { stDraft.scale = +$('stScale').value / 100; stDraft.tpl = 'Custom'; drawStyle(); };
+$('stBg').onchange = () => { if ($('stBg').checked) stDraft.bg = cfg.background ? { ...cfg.background } : null; else delete stDraft.bg; drawStyle(); };
+$('stMine').onclick = async (e) => {
+  const d = e.target.closest('[data-deltpl]');
+  if (d) { e.stopPropagation(); const n = d.dataset.deltpl, used = songsUsing(n); if (!confirm(`Delete the template "${n}"?${used ? ` ${used} song${used === 1 ? '' : 's'} using it will go back to the default look.` : ''}`)) return;
+    const ss = { ...(cfg.songStyles || {}) }; for (const k of Object.keys(ss)) if (ss[k] && ss[k].ref === n) delete ss[k];
+    cfg = await window.gh.invoke('set-config', { myTemplates: (cfg.myTemplates || []).filter((t) => t.name !== n), songStyles: ss }); drawStyle(); drawTplPick(); send(); return; }
+  const b = e.target.closest('[data-mytpl]'); if (b) { stDraft = { ...tplByName(b.dataset.mytpl) }; stBase = b.dataset.mytpl; drawStyle(); }
+};
+const cleanStyle = (st) => { const x = { ...st }; delete x.tpl; delete x.ref; return x; };
+$('stSaveTpl').onclick = async () => {
+  const n = (prompt('Name for this template (for example "Sunday main" or "Christmas"):', stDraft.tpl && stDraft.tpl !== 'Custom' ? stDraft.tpl + ' copy' : '') || '').trim().slice(0, 40);
+  if (!n) return;
+  if (STYLE_TPLS.some((t) => t[0] === n)) { toast('That name is used by a built-in template. Pick another name.'); return; }
+  const list = (cfg.myTemplates || []).filter((t) => t.name !== n);
+  cfg = await window.gh.invoke('set-config', { myTemplates: [...list, { name: n, style: cleanStyle(stDraft) }] });
+  stDraft.tpl = n; stBase = n; drawStyle(); drawTplPick(); toast(`Saved the template "${n}". Pick it for any song with "Template" above the song.`);
+};
+$('stUpdTpl').onclick = async () => {
+  const n = stBase; if (!n) return; stDraft.tpl = n;
+  cfg = await window.gh.invoke('set-config', { myTemplates: (cfg.myTemplates || []).map((t) => (t.name === n ? { name: n, style: cleanStyle(stDraft) } : t)) });
+  drawStyle(); send(); toast(`Updated "${n}" for all ${songsUsing(n)} song${songsUsing(n) === 1 ? '' : 's'} using it.`);
+};
 $('stColors').onclick = (e) => { const c = e.target.closest('[data-color]'); if (c) { stDraft.color = c.dataset.color; stDraft.tpl = 'Custom'; } if (e.target.closest('[data-caps]')) { stDraft.caps = !stDraft.caps; stDraft.tpl = 'Custom'; } drawStyle(); };
 $('stFonts').onclick = async (e) => {
   const fav = e.target.closest('[data-fav]');
@@ -753,9 +847,12 @@ $('stReset').onclick = () => { const t = STYLE_TPLS[$('stWhere').value === 'bibl
 $('stCancel').onclick = () => $('styleDlg').close();
 $('stSave').onclick = async () => {
   const w = $('stWhere').value;
-  if (w === 'bible') cfg = await window.gh.invoke('set-config', { bibleStyle: stDraft });
-  else if (w === 'song') cfg = await window.gh.invoke('set-config', { songStyles: { ...(cfg.songStyles || {}), [song.id]: stDraft } });
-  else cfg = await window.gh.invoke('set-config', { textStyle: stDraft });
+  // a template picked without changes is kept as a link, so updating the template updates this too
+  const val = tplByName(stDraft.tpl) && JSON.stringify(cleanStyle(tplByName(stDraft.tpl))) === JSON.stringify(cleanStyle(stDraft)) ? { ref: stDraft.tpl } : stDraft;
+  if (w === 'bible') cfg = await window.gh.invoke('set-config', { bibleStyle: val });
+  else if (w === 'song') cfg = await window.gh.invoke('set-config', { songStyles: { ...(cfg.songStyles || {}), [song.id]: val } });
+  else cfg = await window.gh.invoke('set-config', { textStyle: val });
+  drawTplPick();
   $('styleDlg').close(); send(); toast('Text style saved.');
 };
 
