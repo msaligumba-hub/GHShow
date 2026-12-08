@@ -339,7 +339,7 @@ ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
   fs.writeFileSync(path.join(store.backupDir, `before-restore-${stamp}.json`), JSON.stringify(now));
   library = { ...snap.library };
   if (snap.extras && snap.extras.images) media.restoreImages(snap.extras.images);
-  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, lastBackup: config.lastBackup };
+  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, outputsOff: config.outputsOff, phonePin: config.phonePin, devices: config.devices, deviceId: config.deviceId, firebase: config.firebase, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, lastBackup: config.lastBackup };
   config = { ...DEFAULT_CONFIG, ...snap.config, ...keep };
   store.write('library.json', library); saveConfig();
   return { restored: backup.summary(snap), at: snap.at };

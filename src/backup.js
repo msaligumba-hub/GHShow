@@ -10,7 +10,7 @@ function snapshot({ version, library, config, extras }) {
   const cfg = { ...config };
   SECRET_KEYS.forEach((k) => delete cfg[k]);
   // screen choices belong to one computer; a new computer picks its own
-  delete cfg.projectorDisplay; delete cfg.stageDisplay; delete cfg.outputsAsWindows;
+  delete cfg.projectorDisplay; delete cfg.stageDisplay; delete cfg.outputsAsWindows; delete cfg.outputsOff;
   return { app: 'GH Show', format: 1, version, at: Date.now(), library, config: cfg, extras: extras || {} };
 }
 
