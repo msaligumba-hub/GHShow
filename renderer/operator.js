@@ -165,6 +165,7 @@ function goLive(i, fromSong) {
   if (b && !practice) [b.a, b.b].forEach((x) => { if (x && x.fums) window.gh.invoke('bible-shown', { fums: x.fums }); });
 }
 function next() {
+  if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
   if (mode === 'media') { toast('A picture or video is live. Press Esc to clear it, or click a part.'); return; }
   if (loop) { toast('The countdown is running. Click a part, or press Stop countdown, to end it.'); return; }
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
@@ -215,11 +216,25 @@ function syncModeButtons() {
   $('btnStop').classList.toggle('on', stopped);
 }
 // end of worship: words fade out, nothing is live, Space won't start the next song by accident
+function stopItem() {
+  const id = cfg.stopMedia && cfg.stopMedia.id;
+  return id ? [...builtInMedia(), ...mediaLib.items].find((x) => x.id === id && (x.type === 'image' || x.type === 'video')) : null;
+}
 function stopPresenting() {
+  // everything ends: words, videos, the countdown and messages
   liveSong = null; liveSlides = []; liveIdx = -1;
   stopped = true;
-  const want = cfg.stopShows || 'logo';
-  mode = want === 'black' ? 'black' : want === 'logo' ? 'logo' : 'clear';
+  if (loop) endLoop(true);
+  clearTimeout(qmTimer); qmsg = null; $('btnQuick').classList.remove('on');
+  stageMessage = ''; if ($('stageMsg')) $('stageMsg').value = ''; if ($('btnMsgClear')) $('btnMsgClear').hidden = true;
+  if (cue) setCue(null);
+  liveMedia = null;
+  const want = cfg.stopShows || 'logo', item = want === 'media' ? stopItem() : null;
+  if (item) {
+    mode = 'media';
+    liveMedia = { id: item.id, name: item.name, type: item.type, url: item.url, start: 'loop', state: 'play', loop: true, muted: !cfg.stopSound, stopScreen: true, seq: ++mediaSeq };
+  } else mode = want === 'black' ? 'black' : want === 'logo' || want === 'media' ? 'logo' : 'clear';
+  drawMedia();
   beforeBlack = beforeLogo = 'clear';
   syncModeButtons(); send(); drawCards(); drawSet();
   toast('Stopped presenting. Click any part to start again.');
@@ -353,7 +368,7 @@ function drawSettings() {
   $('sbSignedIn').hidden = !cfg.signedIn; $('sbForm').hidden = !!cfg.signedIn;
   $('sbName').textContent = cfg.me ? `${cfg.me.name} (${cfg.me.role})` : '';
   $('asWindows').checked = !!cfg.outputsAsWindows;
-  $('stopShows').value = cfg.stopShows || 'logo';
+  $('stopShows').value = cfg.stopShows || 'logo'; drawStopPick();
   drawBackupStatus(); drawBibleSettings();
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
     <select data-screen="${d.id}" aria-label="Use ${esc(d.label)} for">
@@ -514,10 +529,7 @@ $('pvSave').onclick = async () => {
   try {
     const r = await window.gh.invoke('bible-paste', { abbr, name: nw ? $('pvName').value.trim() || abbr : undefined, ref: $('pvRef').value, text: $('pvText').value, copyright: $('pvCopy').value.trim() });
     bibleVersions = await window.gh.invoke('bible-versions');
-  mediaLib = await window.gh.invoke('media-list');
-  applyTheme(); drawMedia();
-  phones = await window.gh.invoke('phones-info');
-  drawUpdate(await window.gh.invoke('update-status')); drawBibleVersions();
+    drawBibleVersions();
     $('pasteDlg').close();
     toast(`Saved ${abbr} ${r.ref} (${r.verses.length} verse${r.verses.length === 1 ? '' : 's'}).`);
     if ($('bibMain').value === abbr || $('bibSecond').value === abbr) findVerse(r.ref);
@@ -1329,7 +1341,24 @@ $('btnLogo').onclick = () => setMode('logo');
 $('btnClear').onclick = () => setMode('clear');
 $('btnPractice').onclick = () => setPractice(!practice);
 $('btnStop').onclick = stopPresenting;
-$('stopShows').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopShows: $('stopShows').value }); };
+$('stopShows').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopShows: $('stopShows').value }); drawStopPick(); if (cfg.stopShows === 'media' && !stopItem()) openStopPick(); };
+function drawStopPick() {
+  $('stopPickRow').hidden = (cfg.stopShows || 'logo') !== 'media';
+  const x = stopItem();
+  $('stopName').textContent = x ? x.name : 'Nothing chosen yet (the logo shows instead)';
+  $('stopThumb').innerHTML = !x ? '' : x.type === 'video' ? `<video src="${x.url}" muted autoplay loop playsinline></video>` : `<img src="${x.url}" alt="">`;
+  $('stopSoundRow').hidden = !x || x.type !== 'video'; $('stopSound').checked = !!cfg.stopSound;
+}
+function openStopPick() {
+  const items = [...mediaLib.items, ...builtInMedia()].filter((x) => x.type === 'image' || x.type === 'video');
+  const cur = cfg.stopMedia && cfg.stopMedia.id;
+  $('spGrid').innerHTML = items.map((x) => `<button class="mtile${x.id === cur ? ' cued' : ''}" data-sp="${esc(x.id)}" title="${esc(x.name)}"><span class="th">${x.type === 'video' ? `<video src="${x.url}" muted preload="metadata"></video>` : `<img src="${x.url}" alt="" loading="lazy">`}<span class="k">${x.type === 'video' ? 'VIDEO' : 'IMAGE'}</span></span><b>${esc(x.name)}</b></button>`).join('') || '<p class="muted">No pictures or videos yet. Add some in the Media tab.</p>';
+  $('stopPick').showModal();
+}
+$('stopChoose').onclick = openStopPick;
+$('spCancel').onclick = () => $('stopPick').close();
+$('spGrid').onclick = async (e) => { const b = e.target.closest('[data-sp]'); if (!b) return; cfg = await window.gh.invoke('set-config', { stopMedia: { id: b.dataset.sp } }); $('stopPick').close(); drawStopPick(); toast('Saved. This shows after Stop presenting.'); };
+$('stopSound').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopSound: $('stopSound').checked }); };
 $('btnSync').onclick = () => sync(false);
 $('service').onchange = () => { serviceId = $('service').value; drawSet(); if (song) openSong(song); };
 $('setList').addEventListener('click', async (e) => {
@@ -1454,6 +1483,12 @@ window.addEventListener('beforeunload', () => { window.gh.invoke('clean-exit'); 
   if (!cfg.background || !bgs.some((b) => b.file === cfg.background.file)) { if (bgs[0]) cfg = await window.gh.invoke('set-config', { background: { type: bgs[0].type, file: bgs[0].file } }); }
   bibleVersions = await window.gh.invoke('bible-versions');
   drawServices(); drawSet(); drawSongs(); drawBgs(); drawCards(); drawChips(); drawBibleVersions(); drawSlides();
+  // media library, look, phones and updates
+  try { mediaLib = await window.gh.invoke('media-list'); } catch (e) { /* empty library */ }
+  applyTheme(); drawMedia();
+  try { phones = await window.gh.invoke('phones-info'); } catch (e) { /* server off */ }
+  drawChips();
+  try { drawUpdate(await window.gh.invoke('update-status')); } catch (e) { /* ignore */ }
   const r = init.recovery;
   if (r && r.position && r.position.songId && byId(r.position.songId) && !r.position.songId.includes('|')) {
     if (r.position.serviceId) { serviceId = r.position.serviceId; drawServices(); drawSet(); }

@@ -38,7 +38,9 @@ const DEFAULT_CONFIG = {
   maxLines: 4,
   textSize: 'Large',
   transition: 'Fade',
-  stopShows: 'logo',       // logo | background | black
+  stopShows: 'logo',       // logo | background | black | media
+  stopMedia: null,          // { id } picture or video from Media shown after Stop presenting
+  stopSound: false,         // play that video's sound
   backupAuto: true,         // copy to Google Drive a few minutes after changes, and at least daily
   backupKeep: 30,
   backupDir: '',            // optional second copy, e.g. a USB drive

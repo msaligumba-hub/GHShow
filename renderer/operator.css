@@ -264,3 +264,7 @@ html.light .sbcard{background:#eaf1ff;border-color:#c6d6f5}html.light .sbcard sm
 .shmain{min-width:0;flex:1}.tplrow{display:flex;align-items:center;gap:8px;margin-top:6px}.tplrow #tplEdit{min-height:30px;height:30px;padding:0 6px}
 .updchip{background:#16341f;border-color:#2f7a45;color:#bdf5cd;cursor:pointer}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:var(--accent);width:0}
+.stoppick{display:flex;align-items:center;gap:12px;margin:8px 0}
+.stoppick .th{width:128px;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#000;flex:none;display:block}
+.stoppick .th img,.stoppick .th video{width:100%;height:100%;object-fit:cover;display:block}
+.spgrid{grid-template-columns:repeat(5,minmax(0,1fr));max-height:60vh;overflow:auto}
