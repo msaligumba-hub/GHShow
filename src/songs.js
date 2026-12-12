@@ -125,7 +125,7 @@ function partKey(name) {
 
 // Everything the operator clicks through: one slide per projector page, in singing order.
 function buildSlides(song, opts = {}) {
-  const max = opts.maxLines || 4;
+  const max = opts.maxLines || 3;
   const shift = opts.shift || 0;
   const flats = usesFlats(song.key, shift);
   const { flow, sections } = parseSong(song.text);

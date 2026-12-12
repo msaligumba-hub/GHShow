@@ -35,7 +35,7 @@ const DEFAULT_CONFIG = {
   stageDisplay: null,
   outputsAsWindows: false,  // for trying GH Show on a single screen
   background: { type: 'image', file: '01-midnight.jpg' },
-  maxLines: 4,
+  maxLines: 3,               // most lines on one slide; longer parts are split (⚙ Settings → Presenting, or Edit song)
   textSize: 'Large',
   transition: 'Fade',
   outputsOff: { projector: false, stage: false },   // turned off: GH Show lets go of that screen so Windows can use it
@@ -739,6 +739,7 @@ app.whenReady().then(() => {
   try { store.dailyBackup(); } catch (e) { /* first run */ }
 
   powerSaveBlocker.start('prevent-display-sleep');
+  if (!config.maxLinesV3) { config.maxLines = 3; config.maxLinesV3 = true; saveConfig(); }   // new default: 3 lines per slide
   if (!config.phonePin) { config.phonePin = String(Math.floor(1000 + Math.random() * 9000)); saveConfig(); }
   startServer();
   setFollow();

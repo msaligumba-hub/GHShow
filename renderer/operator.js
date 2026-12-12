@@ -372,7 +372,7 @@ function openSongEd() {
   $('seTitle').value = song.title || ''; $('seArtist').value = song.artist || ''; $('seKey').value = song.key || '';
   $('seText').value = song.text || ''; seBase = song.text || ''; $('seChords').checked = cfg.editChords !== false;
   if (!$('seChords').checked) $('seText').value = S.lyricsOnly(seBase);
-  $('seMax').value = String(cfg.maxLines || 4);
+  $('seMax').value = String(cfg.maxLines || 3);
   const local = String(song.id).startsWith('local-');
   const sb = !local && canEditSB();
   $('seWhere').innerHTML = local ? 'This song is on this computer only.'
@@ -395,7 +395,14 @@ $('seChords').onchange = async () => {
   $('seSplit').title = 'Start a new slide at the cursor';
   cfg = await window.gh.invoke('set-config', { editChords: $('seChords').checked }); seDraw();
 };
-$('seMax').onchange = async () => { cfg = await window.gh.invoke('set-config', { maxLines: +$('seMax').value }); seDraw(); };
+// lines per slide (Settings and Edit song): rebuild the open and live songs
+async function setMaxLines(n) {
+  cfg = await window.gh.invoke('set-config', { maxLines: n });
+  if (song && !song.kind) { const keepLive = liveSong && liveSong.id === song.id; openSong(song); if (keepLive) { liveSong = null; goLive(Math.min(liveIdx, slides.length - 1)); } }
+  if ($('seMax')) $('seMax').value = String(n); if ($('maxLinesSet')) $('maxLinesSet').value = String(n);
+}
+$('seMax').onchange = async () => { await setMaxLines(+$('seMax').value); seDraw(); };
+$('maxLinesSet').onchange = () => setMaxLines(+$('maxLinesSet').value);
 function seInsert(txt) {
   const t = $('seText'), a = t.selectionStart, b = t.selectionEnd, v = t.value;
   // put the cut at the start of the current line
@@ -553,6 +560,7 @@ function drawSettings() {
   $('asWindows').checked = !!cfg.outputsAsWindows;
   $('onProj').checked = !(cfg.outputsOff || {}).projector; $('onStage').checked = !(cfg.outputsOff || {}).stage;
   $('stopShows').value = cfg.stopShows || 'logo'; drawStopPick();
+  $('maxLinesSet').value = String(cfg.maxLines || 3);
   drawBackupStatus(); drawBibleSettings();
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
     <select data-screen="${d.id}" aria-label="Use ${esc(d.label)} for">
