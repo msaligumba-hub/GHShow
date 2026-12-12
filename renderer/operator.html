@@ -24,6 +24,7 @@
     <button id="btnPractice" title="Ctrl+P">Practice</button>
     <button id="btnObsPhones" title="OBS links, the OBS lower third, and phones">📡 OBS and phones</button>
     <button id="btnQuick" title="M">📣 Quick message</button>
+    <button id="btnStop" title="Shift+Esc">■ Stop presenting</button>
     <button id="btnLogo" title="L">Logo</button>
     <button id="btnClear" title="Esc">Clear text</button>
     <button id="btnBlack" class="danger" title="Shift+B">Black screen</button>
@@ -41,9 +42,13 @@
       <button role="tab" data-tab="media" aria-selected="false">Media</button>
     </nav>
     <section id="tabSet" class="tab">
-      <label class="field">Service
-        <select id="service"></select>
-      </label>
+      <div class="svcrow">
+        <label class="field">Service
+          <select id="service"></select>
+        </label>
+        <button id="svcEdit" title="Change the date or name of this service" aria-label="Edit this service">✎</button>
+        <button id="svcNew" title="Make a new service schedule">+ New</button>
+      </div>
       <div class="sbcard" id="sbCard"><i></i><div><b>From GH Song Book</b><small id="sbInfo">Not synced yet</small></div></div>
       <ol id="setList" class="setlist"></ol>
       <p class="muted small" id="setEmpty" hidden>No songs in this service yet. Pick songs in GH Song Book, or add them from the Songs tab.</p>
@@ -73,6 +78,7 @@
     <section id="tabMedia" class="tab" hidden>
       <div id="mFolders" class="mfolders"></div>
       <div class="mpath"><span class="muted">Media</span> › <b id="mFolderName">All files</b><span class="sp"></span><button id="mRename" class="link">Rename</button><button id="mDelFolder" class="link">Delete</button></div>
+      <div class="mview" role="group" aria-label="Tile size"><button data-mv="small">Small</button><button data-mv="big">Large</button></div>
       <div id="mDrop" class="mdrop"><b id="mAddLabel">+ Add files</b><small>or drag files or a whole folder here · JPG, PNG, MP4</small></div>
       <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button><button id="mYt">▶ YouTube or Facebook link…</button></div>
       <div id="mGrid" class="mgrid"></div>
@@ -155,7 +161,7 @@
   </section>
   <section>
     <h3>Presenting</h3>
-    <label class="field">When you press Shift+Esc (stop presenting), the projector shows
+    <label class="field">When you press Stop presenting (or Shift+Esc), the projector shows
       <select id="stopShows"><option value="logo">The logo</option><option value="media">A picture or video from Media</option><option value="background">Only the background</option><option value="black">Black</option></select></label>
     <div id="stopPickRow" class="stoppick" hidden>
       <span class="th" id="stopThumb"></span><div><b id="stopName">Nothing chosen yet</b><br><button id="stopChoose">Choose…</button></div>
@@ -428,6 +434,17 @@
       <h3>Text color</h3><div class="btnrow" id="obColors"></div>
     </div>
   </div>
+</dialog>
+
+<dialog id="svcDlg">
+  <div class="dlghead"><h2 id="svcTitle">New service</h2><button id="svcCancel">Cancel</button></div>
+  <div class="row2"><label class="field">Date<input type="date" id="svcDate"></label>
+  <label class="field">Name<input id="svcName" list="svcNames" placeholder="Sunday Service" autocomplete="off"></label></div>
+  <datalist id="svcNames"><option>Sunday Service</option><option>Youth Service</option><option>Prayer Meeting</option><option>Midweek Service</option><option>Christmas Service</option><option>Special Event</option></datalist>
+  <label class="field" id="svcCopyRow">Start with the songs from<select id="svcCopy"></select></label>
+  <p class="muted small" id="svcWhere"></p>
+  <p class="err" id="svcErr"></p>
+  <div class="btnrow"><button id="svcSave" class="primary">Create service</button><button id="svcDelete" hidden>Delete this service</button></div>
 </dialog>
 
 <dialog id="quickDlg">

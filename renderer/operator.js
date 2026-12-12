@@ -27,7 +27,8 @@ function ago(t) {
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-function currentService() { return (lib.schedule || []).find((s) => s.id === serviceId) || null; }
+const allServices = () => [...(lib.schedule || []), ...(lib.localSchedule || [])];
+function currentService() { return allServices().find((s) => s.id === serviceId) || null; }
 // what is in the chosen service: GH Song Book's songs, then anything added on this computer (songs, verses, slides)
 function extras() { return (lib.services && lib.services[serviceId] && lib.services[serviceId].extra) || []; }
 function entryKey(x) { return typeof x === 'string' ? x : x.t === 'bible' ? `bible|${x.ref}|${x.a}|${x.b || ''}` : `slide|${x.id}`; }
@@ -55,8 +56,14 @@ async function addToService(entry) {
   if (!serviceId) { toast('Pick a service first (Set list tab).'); return; }
   const key = entryKey(entry);
   if (setEntries().some((e) => e.key === key)) { toast('Already in this service.'); return; }
+  // a song added to a GH Song Book service goes into GH Song Book too, so the band sees it
+  const sv = currentService();
+  if (typeof entry === 'string' && sv && !sv.local && canEditSB() && !entry.startsWith('local-')) {
+    try { await saveService({ ...sv, ids: [...(sv.ids || []), entry] }); drawSet(); toast('Added to this service in GH Song Book.'); return; }
+    catch (e) { toast(errText(e) + ' Added on this computer only.'); }
+  }
   await saveExtras([...extras(), entry]);
-  drawSet(); toast('Added to this service on this computer.');
+  drawSet(); if (!(sv && !sv.local && canEditSB())) toast('Added to this service on this computer.');
 }
 async function openEntry(e) {
   if (!e) return;
@@ -96,6 +103,7 @@ function send() {
     message: stageMessage || (qmsg ? `${qmsg.icon || ''} ${qmsg.text}`.trim() : ''), stopped,
   };
   drawPreview($('pvLive'), projector);
+  $('btnStop').classList.toggle('on', stopped);
   $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'facebook' ? 'Facebook' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
   $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || isOnline(liveMedia)));
   if (pm === 'media' && liveMedia) { $('mediaName').textContent = liveMedia.name; $('mPlay').textContent = liveMedia.state === 'play' ? 'Pause' : 'Play'; }
@@ -309,14 +317,14 @@ function drawCards() {
   if (lc) lc.scrollIntoView({ block: 'nearest' });
 }
 function drawServices() {
-  const list = [...(lib.schedule || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const list = allServices().sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const sel = $('service');
   if (!list.length) { sel.innerHTML = '<option value="">No services yet</option>'; serviceId = ''; return; }
   if (!list.some((s) => s.id === serviceId)) {
     const up = list.find((s) => String(s.date) >= today());
     serviceId = (up || list[list.length - 1]).id;
   }
-  sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}"${s.id === serviceId ? ' selected' : ''}>${esc(s.date)} · ${esc(s.name || 'Service')}</option>`).join('');
+  sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}"${s.id === serviceId ? ' selected' : ''}>${esc(s.date)} · ${esc(s.name || 'Service')}${s.local ? ' (this PC)' : ''}</option>`).join('');
 }
 function drawSet() {
   const list = setEntries();
@@ -892,6 +900,8 @@ function drawMedia() {
   if (!folders.includes(mFolder)) mFolder = 'All files';
   $('mFolders').innerHTML = folders.map((f) => `<button class="${f === mFolder ? 'on' : ''}" data-f="${esc(f)}">${f === 'YouTube' ? '▶' : '📁'} ${esc(f === 'Built-in' ? 'Built-in backgrounds' : f)} <small>${mediaItems(f).length}</small></button>`).join('') + '<button class="new" id="mNewFolder">+ New folder</button>';
   $('mDrop').hidden = mFolder === 'YouTube' || mFolder === 'Facebook';
+  $('mGrid').classList.toggle('big', cfg.mediaTiles === 'big');
+  document.querySelectorAll('[data-mv]').forEach((b) => b.classList.toggle('on', (cfg.mediaTiles || 'small') === b.dataset.mv));
   $('mFolderName').textContent = mFolder === 'Built-in' ? 'Built-in backgrounds' : mFolder;
   const own = !['All files', 'Built-in'].includes(mFolder);
   $('mRename').hidden = $('mDelFolder').hidden = !own;
@@ -975,6 +985,7 @@ const onlinePage = (x) => (x.type === 'facebook' ? `fb.html?href=${encodeURIComp
 // YouTube and Facebook links: nothing is downloaded; the video plays from YouTube when it goes live
 function openYt() { $('ytLink').value = ''; $('ytName').value = ''; $('ytErr').textContent = ''; $('ytDlg').showModal(); setTimeout(() => $('ytLink').focus(), 50); }
 $('mYt').onclick = openYt;
+document.querySelector('.mview').onclick = async (e) => { const b = e.target.closest('[data-mv]'); if (!b) return; cfg = await window.gh.invoke('set-config', { mediaTiles: b.dataset.mv }); drawMedia(); };
 $('ytCancel').onclick = () => $('ytDlg').close();
 $('ytLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ytAdd').click(); });
 $('ytAdd').onclick = async () => {
@@ -1410,6 +1421,7 @@ async function setScreenOn(role, on) {
   setTimeout(send, 800);   // the screen that came back shows what is live now
   toast(`${role === 'projector' ? 'Projector' : 'Stage'} screen ${on ? 'on' : 'off. Windows can use that screen now'}.`);
 }
+$('btnStop').onclick = stopPresenting;
 $('chipProj').onclick = () => setScreenOn('projector', !!(cfg.outputsOff || {}).projector);
 $('chipStage').onclick = () => setScreenOn('stage', !!(cfg.outputsOff || {}).stage);
 $('onProj').onchange = () => setScreenOn('projector', $('onProj').checked);
@@ -1434,6 +1446,59 @@ $('spGrid').onclick = async (e) => { const b = e.target.closest('[data-sp]'); if
 $('stopSound').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopSound: $('stopSound').checked }); };
 $('btnSync').onclick = () => sync(false);
 $('service').onchange = () => { serviceId = $('service').value; drawSet(); if (song) openSong(song); };
+
+/* ---------------- services (schedules) ---------------- */
+async function saveService(sv) {
+  const r = await window.gh.invoke('service-save', sv);
+  lib.schedule = r.schedule; lib.localSchedule = r.localSchedule; serviceId = r.id;
+  drawServices(); drawSet(); return r;
+}
+function nextSunday() { const d = new Date(); d.setDate(d.getDate() + ((7 - d.getDay()) % 7 || 7)); return d.toISOString().slice(0, 10); }
+let svcEditing = null;
+function openSvc(edit) {
+  const sv = edit ? currentService() : null;
+  if (edit && !sv) { toast('Pick a service first.'); return; }
+  svcEditing = sv;
+  $('svcTitle').textContent = sv ? 'Edit service' : 'New service';
+  $('svcSave').textContent = sv ? 'Save' : 'Create service';
+  $('svcDate').value = sv ? sv.date : nextSunday();
+  $('svcName').value = sv ? sv.name || '' : 'Sunday Service';
+  $('svcCopyRow').hidden = !!sv;
+  $('svcCopy').innerHTML = '<option value="">No songs yet (add them from the Songs tab)</option>' + allServices().slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 12).map((x) => `<option value="${esc(x.id)}">${esc(x.date)} · ${esc(x.name || 'Service')} (${(x.ids || []).length} songs)</option>`).join('');
+  const sb = sv ? !sv.local : canEditSB();
+  $('svcWhere').textContent = sb ? 'Saved in GH Song Book, so the band sees it in the Song Book app too.'
+    : cfg.signedIn ? 'Saved on this computer only. Only Leaders and Admins can add services to GH Song Book.' : 'Saved on this computer only. Sign in to GH Song Book as a Leader to share it with the band.';
+  $('svcDelete').hidden = !sv || (!sv.local && !canEditSB());
+  $('svcErr').textContent = '';
+  $('svcDlg').showModal();
+}
+$('svcNew').onclick = () => openSvc(false);
+$('svcEdit').onclick = () => openSvc(true);
+$('svcCancel').onclick = () => $('svcDlg').close();
+$('svcSave').onclick = async () => {
+  const date = $('svcDate').value, name = $('svcName').value.trim() || 'Service';
+  if (!date) { $('svcErr').textContent = 'Pick a date.'; return; }
+  $('svcErr').textContent = 'Saving…'; $('svcSave').disabled = true;
+  try {
+    if (svcEditing) await saveService({ ...svcEditing, date, name });
+    else {
+      const from = allServices().find((x) => x.id === $('svcCopy').value);
+      await saveService({ date, name, ids: from ? from.ids || [] : [], keys: from ? from.keys || {} : {}, local: !canEditSB() });
+    }
+    $('svcDlg').close(); document.querySelector('[data-tab=set]').click();
+    toast(svcEditing ? 'Service saved.' : `Made "${name}" for ${date}. Add songs from the Songs tab with +.`);
+  } catch (e) { $('svcErr').textContent = errText(e); }
+  $('svcSave').disabled = false;
+};
+$('svcDelete').onclick = async () => {
+  const sv = svcEditing; if (!sv) return;
+  if (!confirm(`Delete "${sv.name || 'Service'}" on ${sv.date}?${sv.local ? '' : ' It is removed from GH Song Book too.'}`)) return;
+  try {
+    const r = await window.gh.invoke('service-delete', { id: sv.id, local: !!sv.local });
+    lib.schedule = r.schedule; lib.localSchedule = r.localSchedule; serviceId = '';
+    drawServices(); drawSet(); $('svcDlg').close(); toast('Service deleted.');
+  } catch (e) { $('svcErr').textContent = errText(e); }
+};
 $('setList').addEventListener('click', async (e) => {
   const rm = e.target.closest('[data-rm]');
   if (rm) { const list = extras().slice(); list.splice(+rm.dataset.rm, 1); await saveExtras(list); drawSet(); return; }

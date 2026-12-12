@@ -284,6 +284,37 @@ ipcMain.handle('signin', async (e, { name, pin, url }) => {
 
 ipcMain.handle('signout', () => { config.token = ''; config.me = null; saveConfig(); return publicConfig(); });
 
+// services (schedules): made in GH Show, saved to GH Song Book for Leaders and Admins, otherwise kept on this computer
+const canEditSB = () => !!(config.token && config.me && /^(Admin|Leader)$/.test(config.me.role || ''));
+async function refreshSchedule() {
+  const r = await songbook.fetchAll(config.songbookUrl, config.token);
+  if (r.songs.length || !(library.songs || []).length) library.songs = r.songs;
+  library.schedule = r.schedule; library.setlist = r.setlist; library.syncedAt = Date.now();
+  saveLibrary();
+}
+ipcMain.handle('service-save', async (e, sv) => {
+  const set = { id: String(sv.id || 's' + Date.now().toString(36)), date: String(sv.date || '').slice(0, 10), name: String(sv.name || 'Service').slice(0, 60), ids: (sv.ids || []).map(String).filter((x) => !x.startsWith('local-')).slice(0, 100), keys: sv.keys || {} };
+  const local = sv.local || !canEditSB();
+  if (!local) {
+    const j = await songbook.post(config.songbookUrl, config.token, { action: 'saveSet', set });
+    if (!j.ok) throw new Error(j.error || 'GH Song Book did not save the service.');
+    await refreshSchedule();
+  } else {
+    library.localSchedule = [...(library.localSchedule || []).filter((x) => x.id !== set.id), { ...set, local: true }];
+    saveLibrary();
+  }
+  return { id: set.id, local, schedule: library.schedule, localSchedule: library.localSchedule };
+});
+ipcMain.handle('service-delete', async (e, { id, local }) => {
+  if (local) { library.localSchedule = (library.localSchedule || []).filter((x) => x.id !== id); saveLibrary(); }
+  else {
+    if (!canEditSB()) throw new Error('Only Leaders and Admins can delete a GH Song Book service.');
+    const j = await songbook.post(config.songbookUrl, config.token, { action: 'deleteSet', id });
+    if (!j.ok) throw new Error(j.error || 'GH Song Book did not delete the service.');
+    await refreshSchedule();
+  }
+  return { schedule: library.schedule, localSchedule: library.localSchedule || [] };
+});
 ipcMain.handle('sync', async () => {
   if (!config.token) throw new Error('Sign in to GH Song Book first.');
   try {

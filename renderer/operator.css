@@ -85,7 +85,7 @@ select,input{height:40px;border-radius:10px;border:1px solid var(--line);backgro
 .pvtext.logo img{max-width:40%;max-height:70%}
 .preview.black .pvbg,.preview.black .pvtext{display:none}
 .group{display:flex;flex-direction:column;gap:8px}
-.bgs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.bgs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .bgs button{height:auto;aspect-ratio:16/9;padding:0;border-radius:8px;border:2px solid transparent;background:#000 center/cover;position:relative;overflow:hidden}
 .bgs button.sel{border-color:var(--accent)}
 .bgs button span{position:absolute;left:3px;bottom:2px;font-size:9px;font-weight:700;background:rgba(0,0,0,.6);padding:0 3px;border-radius:3px}
@@ -169,15 +169,16 @@ dialog .field{margin:6px 0}
 .mpath .sp{flex:1}
 .mdrop{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px;border-radius:12px;border:2px dashed #4a5160;background:#171a20;text-align:center;font-size:13px}
 .mdrop small{color:var(--mute);font-size:11px}.mdrop.over{border-color:var(--accent);background:#2a1d10}
-.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mtile{position:relative;display:flex;flex-direction:column;gap:4px;padding:6px;height:auto;border-radius:10px;border:2px solid transparent;background:var(--card);text-align:left}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:6px;min-width:0}
+.mgrid.big{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+.mtile{position:relative;display:flex;flex-direction:column;gap:3px;padding:4px;min-width:0;height:auto;border-radius:10px;border:2px solid transparent;background:var(--card);text-align:left}
 .mtile.cued{border-color:#3a5a99}.mtile.live{border-color:var(--accent)}
 .mtile .th{position:relative;aspect-ratio:16/9;border-radius:6px;overflow:hidden;background:#000}
 .mtile .th img,.mtile .th video{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.mtile .k{position:absolute;left:4px;bottom:4px;padding:0 5px;border-radius:4px;background:rgba(0,0,0,.7);font-size:10px;font-weight:700}
+.mtile .k{position:absolute;left:3px;bottom:3px;padding:0 4px;border-radius:3px;background:rgba(0,0,0,.7);font-size:8px;font-weight:700;letter-spacing:.03em}
 .mtile .snd{position:absolute;right:4px;bottom:4px;font-size:11px}
-.mtile b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mtile .more{position:absolute;right:6px;top:6px;height:24px;width:24px;padding:0;border-radius:6px;background:rgba(0,0,0,.6);border:0;font-size:14px}
+.mtile b{font-size:11px;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtile .more{position:absolute;right:5px;top:5px;height:22px;width:22px;padding:0;border-radius:6px;background:rgba(0,0,0,.6);border:0;font-size:14px}
 .menu{position:fixed;z-index:60;display:flex;flex-direction:column;min-width:200px;padding:6px;border-radius:10px;background:#20242c;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .menu button{border:0;background:transparent;text-align:left;height:34px}
 .menu button:hover{background:#2c313b}
@@ -272,3 +273,7 @@ button.chip{cursor:pointer;font:inherit}
 .chip.off i{background:#6b7280}.chip.off{opacity:.8;border-style:dashed}
 .obsprev{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;border:1px solid var(--line);min-width:0}.obsprev iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0}
 #obFont{width:100%;min-height:40px}
+
+.mview{display:flex;gap:4px;margin-left:auto}.mview button{min-height:26px;height:26px;padding:0 8px;font-size:11px}.mview button.on{border-color:var(--accent);color:#ffd39c}
+.svcrow{display:flex;gap:6px;align-items:flex-end}.svcrow .field{flex:1;min-width:0;margin:0}.svcrow button{min-height:38px;height:38px;padding:0 10px;flex:none}
+.svcrow select{width:100%}
