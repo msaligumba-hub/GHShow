@@ -230,8 +230,32 @@ function slideToPart(text, slide, name, keep) {
   return tidy(L).join('\n');
 }
 
+const hasChords = (text) => splitLines(text).some((l) => l.trim() && !/^\s*\[/.test(l) && isChordLine(l));
+// a chord sheet copied from a website or ChordPro file -> GH Song Book format
+//  "[G]Amazing [C]grace" -> chord line above the words · "Verse 1:" / "CHORUS" -> [Verse 1] · [ch]G[/ch] tags removed
+function fromChordSheet(text) {
+  const out = [];
+  for (let raw of splitLines(text)) {
+    raw = raw.replace(/\[\/?(ch|tab)\]/gi, '').replace(/\t/g, '    ').replace(/\s+$/, '');
+    const head = raw.match(/^\s*\[?\s*((?:verse|chorus|pre[\s-]*chorus|bridge|tag|intro|outro|ending|interlude|instrumental|refrain|vamp)(?:\s*\d+)?)\s*\]?\s*:?\s*$/i);
+    if (head) { const n = head[1].trim().toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).replace(/Pre[\s-]*Chorus/i, 'Pre-Chorus'); if (out.length && out[out.length - 1].trim()) out.push(''); out.push(`[${n}]`); continue; }
+    const inl = [...raw.matchAll(/\[([^\]]+)\]/g)];
+    if (inl.length && inl.every((m) => CH.test(m[1].trim()) || FILL.test(m[1].trim())) && raw.replace(/\[[^\]]+\]/g, '').trim()) {
+      let chords = '', words = '';
+      for (const m of raw.matchAll(/\[([^\]]*)\]|([^[]+)/g)) {
+        if (m[1] !== undefined) { const pos = words.length; chords = chords.padEnd(pos, ' ') + (chords.length > pos ? ' ' : '') + m[1].trim(); }
+        else words += m[2];
+      }
+      out.push(chords.replace(/\s+$/, ''), words.replace(/\s+$/, ''));
+      continue;
+    }
+    out.push(raw);
+  }
+  return tidy(out).join('\n');
+}
+
 const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const api = { lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
+const api = { hasChords, fromChordSheet, lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') window.GHSongs = api;

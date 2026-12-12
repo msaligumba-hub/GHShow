@@ -300,3 +300,6 @@ button.chip{cursor:pointer;font:inherit}
 #slEdText{width:100%;min-height:150px;font:15px/1.5 Inter,"Segoe UI",sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0e1014;color:var(--text);resize:vertical}
 #slEd{width:min(560px,94vw)}
 .partbtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.partbtns button{min-height:34px;height:34px;padding:0 12px}.partbtns button.sel{border-color:var(--accent);background:#2a1d10}
+.nochords{margin-left:6px;padding:0 5px;border-radius:4px;background:#3a2a14;color:#ffcf9b;font-size:9px;font-weight:700;vertical-align:middle}
+.sefind{margin:6px 0;padding:8px 10px;border-radius:8px;background:#16233f}
+.sefind a{color:#9cc3ff}

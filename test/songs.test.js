@@ -90,3 +90,6 @@ Verse two`;
   assert.deepStrictEqual(S.buildSlides({ text: S.deleteSlide(t, sl[1]) }, { maxLines: 4 }).map((x) => x.label), ['Verse 1', 'Verse 2']);
   console.log('slide editing: all checks passed');
 }
+assert.strictEqual(S.fromChordSheet('Verse 1:\n[G]Amazing [C]grace'), '[Verse 1]\nG       C\nAmazing grace');
+assert.ok(S.hasChords('[V]\nG C\nwords') && !S.hasChords('[V]\nwords'));
+console.log('chord sheets: all checks passed');

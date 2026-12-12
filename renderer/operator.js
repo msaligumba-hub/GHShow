@@ -378,7 +378,7 @@ function openSongEd() {
   $('seWhere').innerHTML = local ? 'This song is on this computer only.'
     : sb ? 'Saved to GH Song Book, so the band sees the change in the Song Book app too.'
     : 'Saved on this computer only (only Leaders and Admins can change GH Song Book). ' + (lib.songEdits && lib.songEdits[song.id] ? '<a href="#" id="seRevert">Go back to the GH Song Book version</a>' : '');
-  $('seErr').textContent = '';
+  $('seErr').textContent = ''; $('seFindBox').hidden = true;
   seDraw(); $('songEd').showModal(); $('seText').focus(); $('seText').setSelectionRange(0, 0); $('seText').scrollTop = 0;
 }
 $('songEditBtn').onclick = openSongEd;
@@ -403,6 +403,21 @@ function seInsert(txt) {
 $('seSplit').onclick = () => seInsert('\n');
 $('seSection').onclick = () => { const n = (prompt('Section name (for example Verse 2, Chorus, Bridge, Tag):', 'Chorus') || '').trim(); if (n) seInsert(`\n[${n}]\n`); };
 $('seCancel').onclick = () => $('songEd').close();
+$('noChordsOnly').onchange = drawSongs;
+const findChords = (site) => window.gh.invoke('find-chords', { title: $('seTitle').value, artist: $('seArtist').value, site });
+$('seFind').onclick = () => { findChords('google'); $('seFindBox').hidden = false; };
+$('seFindBox').onclick = (e) => { const a = e.target.closest('[data-site]'); if (a) { e.preventDefault(); findChords(a.dataset.site); } };
+// a chord sheet pasted from a website is turned into the Song Book format (chords above the words)
+$('seText').addEventListener('paste', (e) => {
+  const t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text/plain') : '';
+  if (!t || t.split('\n').length < 2) return;
+  const conv = S.fromChordSheet(t);
+  if (!$('seChords').checked) { $('seChords').checked = true; $('seChords').onchange(); }
+  e.preventDefault();
+  const el = $('seText'), a = el.selectionStart, b = el.selectionEnd;
+  el.value = el.value.slice(0, a) + conv + el.value.slice(b); el.setSelectionRange(a + conv.length, a + conv.length); seDraw();
+  toast('Pasted. Check the parts on the right, then Save.');
+});
 $('songEd').addEventListener('click', async (e) => {
   if (e.target.id !== 'seRevert') return; e.preventDefault();
   if (!confirm('Throw away the changes made on this computer and use the GH Song Book version?')) return;
@@ -470,8 +485,9 @@ function drawSongs() {
     const inWords = list.filter((s) => !inTitle.includes(s) && S.normTitle(s.text).includes(q));
     list = [...inTitle, ...inWords];
   } else list = [...list].sort((a, b) => a.title.localeCompare(b.title));
+  if ($('noChordsOnly').checked) list = list.filter((s) => !S.hasChords(s.text));
   $('songCount').textContent = `${list.length} of ${allSongs().length} songs`;
-  $('songList').innerHTML = list.slice(0, 250).map((s) => `<li data-id="${esc(s.id)}"><span class="t"><b>${esc(s.title)}${String(s.id).startsWith('local-') ? '<span class="local">this PC</span>' : ''}</b><small>${esc([s.artist, s.key && 'Key ' + s.key].filter(Boolean).join(' · '))}</small></span><button class="add" data-add="${esc(s.id)}" title="Add to this service" aria-label="Add ${esc(s.title)} to this service">+</button></li>`).join('');
+  $('songList').innerHTML = list.slice(0, 250).map((s) => `<li data-id="${esc(s.id)}"><span class="t"><b>${esc(s.title)}${String(s.id).startsWith('local-') ? '<span class="local">this PC</span>' : ''}${S.hasChords(s.text) ? '' : '<span class="nochords" title="No chords yet: open it and use Edit song → Find chords">NO CHORDS</span>'}</b><small>${esc([s.artist, s.key && 'Key ' + s.key].filter(Boolean).join(' · '))}</small></span><button class="add" data-add="${esc(s.id)}" title="Add to this service" aria-label="Add ${esc(s.title)} to this service">+</button></li>`).join('');
 }
 function drawBgs() {
   const um = cfg.background && cfg.background.media && mediaLib.items.find((x) => x.id === cfg.background.media);

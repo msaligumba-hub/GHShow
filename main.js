@@ -429,6 +429,16 @@ ipcMain.handle('song-save', async (e, { song, where }) => {
   saveLibrary();
   return library;
 });
+// open a web search for a song's chords in the computer's browser
+ipcMain.handle('find-chords', (e, { title, artist, site }) => {
+  const q = [title, artist].filter(Boolean).join(' ');
+  const url = {
+    ug: 'https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(q),
+    yt: 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q + ' chords tutorial'),
+  }[site] || 'https://www.google.com/search?q=' + encodeURIComponent(q + ' chords');
+  shell.openExternal(url);
+  return true;
+});
 ipcMain.handle('song-revert', (e, id) => { if (library.songEdits) delete library.songEdits[id]; saveLibrary(); return library; });
 ipcMain.handle('export', async (e, { format, ids, withChords, name }) => {
   const all = [...(library.songs || []), ...(library.localSongs || [])];
