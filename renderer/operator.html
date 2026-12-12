@@ -460,7 +460,7 @@
   <div class="row3"><label class="field">Title<input id="seTitle"></label><label class="field">Artist<input id="seArtist"></label><label class="field">Key<input id="seKey" style="width:80px"></label></div>
   <div class="grid2 sedit">
     <div>
-      <div class="btnrow setools"><label class="check" title="Hide the chord lines while you edit the words"><input type="checkbox" id="seChords" checked> Show chords</label><button id="seSplit" title="Start a new slide at the cursor">✂ Split slide here</button><button id="seSection" title="Add a section header at the cursor">+ Section</button><button id="seFind" title="Search the web for this song's chords">🔎 Find chords</button><label class="field inl">Lines per slide <select id="seMax"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label></div>
+      <div class="btnrow setools"><label class="check" title="Hide the chord lines while you edit the words"><input type="checkbox" id="seChords" checked> Show chords</label><button id="seSplit" title="Start a new slide at the cursor (Alt+Enter)">✂ Split slide here <small class="muted">Alt+Enter</small></button><button id="seSection" title="Add a section header at the cursor">+ Section</button><button id="seFind" title="Search the web for this song's chords">🔎 Find chords</button><label class="field inl">Lines per slide <select id="seMax"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label></div>
       <div class="sefind" id="seFindBox" hidden>
         <div class="btnrow" style="margin:0 0 6px"><button id="seGrab" class="primary">⬇ Use the chords from the Find chords window</button><button id="seFindClose">Close that window</button></div>
         <span class="muted small">Ultimate Guitar opened on the right. Sign in there if you like (GH Show never sees your password), open the version you want, then click the button above. Select part of the page first to take only that part. Copy and paste works too. Other places: <a href="#" data-site="google">Google</a> · <a href="#" data-site="yt">YouTube</a></span>
@@ -468,7 +468,7 @@
       <div class="sefind" id="seGrabbed" hidden></div>
       <textarea id="seText" spellcheck="false" wrap="off"></textarea>
 
-      <p class="muted small">An <b>empty line</b> starts a new slide. <b>[Chorus]</b> on its own line starts a section. Chord lines go above the words they belong to. The first line <b>order: Verse 1, Chorus, …</b> sets the song order.</p>
+      <p class="muted small"><b>Alt+Enter</b> splits the slide where the cursor is. An <b>empty line</b> starts a new slide. <b>[Chorus]</b> on its own line starts a section. Chord lines go above the words they belong to. The first line <b>order: Verse 1, Chorus, …</b> sets the song order.</p>
     </div>
     <div>
       <h3 id="seCount">Slides</h3>
@@ -482,7 +482,7 @@
 <dialog id="slEd">
   <div class="dlghead"><h2 id="slEdTitle">Edit slide</h2><div class="btnrow" style="margin:0"><button id="slEdCancel">Cancel</button><button id="slEdSave" class="primary">Save</button></div></div>
   <textarea id="slEdText" spellcheck="true" rows="6"></textarea>
-  <p class="muted small">Just the words; chords stay where they are. One line per projector line. An empty line splits this slide in two.</p>
+  <p class="muted small">Just the words; chords stay where they are. One line per projector line. <b>Alt+Enter</b> splits the slide in two where the cursor is (an empty line does too).</p>
   <p class="muted small" id="slEdWhere"></p>
   <p class="err" id="slEdErr"></p>
 </dialog>

@@ -383,6 +383,12 @@ function openSongEd() {
 }
 $('songEditBtn').onclick = openSongEd;
 $('seText').oninput = seDraw; $('seKey').oninput = seDraw;
+// Alt+Enter (like FreeShow): split the slide where the cursor is
+function altEnterSplit(el) {
+  const r = S.splitAt(el.value, el.selectionStart);
+  el.value = r.text; el.setSelectionRange(r.pos, r.pos); el.focus();
+}
+$('seText').addEventListener('keydown', (e) => { if (e.altKey && e.key === 'Enter') { e.preventDefault(); altEnterSplit($('seText')); seDraw(); } });
 $('seChords').onchange = async () => {
   if ($('seChords').checked) $('seText').value = S.mergeLyrics(seBase, $('seText').value);
   else { seBase = $('seText').value; $('seText').value = S.lyricsOnly(seBase); }
@@ -1600,6 +1606,8 @@ function openSlideEdit(i) {
   $('slEd').showModal(); $('slEdText').focus();
 }
 $('slEdCancel').onclick = () => $('slEd').close();
+// Alt+Enter in the quick edit splits this slide in two right away
+$('slEdText').addEventListener('keydown', (e) => { if (e.altKey && e.key === 'Enter') { e.preventDefault(); altEnterSplit($('slEdText')); $('slEdSave').click(); } });
 $('slEdSave').onclick = async () => {
   const sl = songSlide(slEdIdx); if (!sl) return;
   // keep the original spacing of lines that weren't touched

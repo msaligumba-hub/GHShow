@@ -299,8 +299,30 @@ function smartChordSheet(raw) {
   return { text: tidy(text).join('\n').replace(/^\n+/, ''), key, capo, parts: out.length, repeats: order.length - out.length };
 }
 
+// Alt+Enter: split the slide at the cursor (pos = character index in the text).
+// Mid-line splits the line (and the chord line above it at the same spot). Returns { text, pos }.
+function splitAt(text, pos) {
+  const L = splitLines(text); let i = 0, acc = 0;
+  while (i < L.length - 1 && acc + L[i].length < pos) { acc += L[i].length + 1; i++; }
+  let col = Math.max(0, Math.min(pos - acc, L[i].length));
+  const line = L[i], hasChord = i > 0 && L[i - 1].trim() && isChordLine(L[i - 1]) && !isChordLine(line);
+  if (isChordLine(line) && line.trim()) col = line.length;   // on a chord line: split after its words
+  const at = (k) => L.slice(0, k).reduce((n, x) => n + x.length + 1, 0);
+  if (!line.slice(0, col).trim()) {          // at the start: new slide begins with this line
+    const k = hasChord ? i - 1 : i; L.splice(k, 0, ''); return { text: L.join('\n'), pos: at(k + 1) };
+  }
+  if (!line.slice(col).trim()) {             // at the end: new slide begins after this line
+    const k = isChordLine(line) && L[i + 1] !== undefined && !isChordLine(L[i + 1]) ? i + 2 : i + 1;
+    L.splice(k, 0, ''); return { text: L.join('\n'), pos: at(k + 1) };
+  }
+  const left = line.slice(0, col).replace(/\s+$/, ''), rest = line.slice(col), right = rest.replace(/^\s+/, ''), cut = rest.length - right.length;
+  const rows = [left, '', right];
+  if (hasChord) { const c = L[i - 1]; rows.splice(0, 0, c.slice(0, col).replace(/\s+$/, '')); rows.splice(3, 0, c.slice(col + cut).replace(/\s+$/, '')); L.splice(i - 1, 2, ...rows); return { text: L.join('\n'), pos: at(i - 1 + 4) }; }
+  L.splice(i, 1, ...rows); return { text: L.join('\n'), pos: at(i + 2) };
+}
+
 const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const api = { smartChordSheet, hasChords, fromChordSheet, lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
+const api = { splitAt, smartChordSheet, hasChords, fromChordSheet, lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') window.GHSongs = api;

@@ -140,3 +140,11 @@ e|-----3-----0-----|`;
   assert.ok(r2.text.startsWith('order: Verse 1, Chorus, Verse 2, Chorus 2, Chorus'), r2.text);
   console.log('smart chord sheets: all checks passed');
 }
+{
+  const t = '[Verse]\nG       C        D\nAmazing grace how sweet the sound\nThat saved a wretch';
+  const r = S.splitAt(t, t.indexOf('how'));
+  assert.strictEqual(r.text, '[Verse]\nG       C\nAmazing grace\n\n   D\nhow sweet the sound\nThat saved a wretch');
+  assert.deepStrictEqual(S.buildSlides({ text: r.text }, { maxLines: 4 }).map((x) => x.lines), [['Amazing grace'], ['how sweet the sound', 'That saved a wretch']]);
+  assert.strictEqual(S.splitAt(t, t.indexOf('That')).text, '[Verse]\nG       C        D\nAmazing grace how sweet the sound\n\nThat saved a wretch');
+  console.log('alt+enter split: all checks passed');
+}
