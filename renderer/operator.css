@@ -277,3 +277,4 @@ button.chip{cursor:pointer;font:inherit}
 .mview{display:flex;gap:4px;margin-left:auto}.mview button{min-height:26px;height:26px;padding:0 8px;font-size:11px}.mview button.on{border-color:var(--accent);color:#ffd39c}
 .svcrow{display:flex;gap:6px;align-items:flex-end}.svcrow .field{flex:1;min-width:0;margin:0}.svcrow button{min-height:38px;height:38px;padding:0 10px;flex:none}
 .svcrow select{width:100%}
+.mtile .stopb{position:absolute;left:7px;top:7px;padding:0 4px;border-radius:3px;background:#e5484d;color:#fff;font-size:8px;font-weight:800;letter-spacing:.04em;z-index:1}

@@ -907,9 +907,9 @@ function drawMedia() {
   $('mRename').hidden = $('mDelFolder').hidden = !own;
   $('mAddLabel').textContent = `+ Add files to ${own ? mFolder : 'a folder'}`;
   const items = mediaItems(mFolder);
-  $('mGrid').innerHTML = items.length ? items.map((x) => `<button class="mtile${cue && cue.id === x.id ? ' cued' : ''}${liveMedia && liveMedia.id === x.id ? ' live' : ''}" data-mid="${esc(x.id)}" title="${esc(x.name)}">
+  $('mGrid').innerHTML = items.length ? items.map((x) => `<button class="mtile${cue && cue.id === x.id ? ' cued' : ''}${liveMedia && liveMedia.id === x.id ? ' live' : ''}" data-mid="${esc(x.id)}" title="${esc(x.name)} · right-click for more">
       <span class="th">${x.type === 'facebook' ? '<span class="fbth">f</span>' : x.type === 'video' ? `<video src="${x.url}" muted preload="metadata"></video>` : `<img src="${x.url}" alt="" loading="lazy">`}<span class="k${x.type === 'youtube' ? ' yt' : x.type === 'facebook' ? ' fb' : ''}">${{ video: 'VIDEO', youtube: 'YOUTUBE', facebook: 'FACEBOOK', image: 'IMAGE' }[x.type] || 'IMAGE'}</span>${x.sound ? '<span class="snd">🔊</span>' : ''}</span>
-      <b>${esc(x.name)}</b>${x.builtIn ? '' : `<span class="more" data-more="${esc(x.id)}" role="button" aria-label="More for ${esc(x.name)}">⋯</span>`}</button>`).join('')
+      ${cfg.stopShows === 'media' && cfg.stopMedia && cfg.stopMedia.id === x.id ? '<span class="stopb" title="Shows after Stop presenting">■ STOP</span>' : ''}<b>${esc(x.name)}</b>${x.builtIn ? '' : `<span class="more" data-more="${esc(x.id)}" role="button" aria-label="More for ${esc(x.name)}">⋯</span>`}</button>`).join('')
     : '<p class="muted small">No files here yet.</p>';
   detectSounds();
 }
@@ -1015,13 +1015,22 @@ function showMenu(x, at) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const m = document.createElement('div'); m.className = 'menu';
   m.style.left = Math.min(at.x, innerWidth - 220) + 'px'; m.style.top = Math.min(at.y, innerHeight - 200) + 'px';
-  m.innerHTML = '<button data-a="bg">Use as background</button><button data-a="move">Move to folder…</button><button data-a="rename">Rename…</button><button data-a="del">Remove from GH Show</button>';
+  const builtIn = String(x.id).startsWith('bi:'), still = x.type === 'image' || x.type === 'video';
+  const isStop = (cfg.stopShows === 'media') && cfg.stopMedia && cfg.stopMedia.id === x.id;
+  m.innerHTML = (still ? '<button data-a="bg">Use as background</button>' : '')
+    + (still ? `<button data-a="stop">${isStop ? '✓ Shown after Stop presenting' : 'Show after Stop presenting'}</button>` : '')
+    + (builtIn ? '' : '<button data-a="move">Move to folder…</button><button data-a="rename">Rename…</button><button data-a="del">Remove from GH Show</button>');
   document.body.appendChild(m);
   const close = () => { m.remove(); document.removeEventListener('click', close, true); };
   setTimeout(() => document.addEventListener('click', close, true), 0);
   m.onclick = async (e) => {
     const a = e.target.dataset.a; close();
-    if (a === 'bg') { cfg = await window.gh.invoke('set-config', { background: { type: x.type, media: x.id } }); drawBgs(); send(); toast('Background changed.'); }
+    if (a === 'bg') { cfg = await window.gh.invoke('set-config', builtIn ? { background: { type: x.type, file: x.id.slice(3) } } : { background: { type: x.type, media: x.id } }); drawBgs(); send(); toast('Background changed.'); }
+    if (a === 'stop') {
+      if (isStop) { cfg = await window.gh.invoke('set-config', { stopShows: 'logo' }); toast('Stop presenting shows the logo again.'); }
+      else { cfg = await window.gh.invoke('set-config', { stopShows: 'media', stopMedia: { id: x.id } }); toast(`"${x.name}" shows when you press Stop presenting.`); }
+      drawMedia(); if (stopped) stopPresenting();
+    }
     if (a === 'move') { const f = prompt(`Move "${x.name}" to which folder?\n${mediaLib.folders.join(', ')}`, x.folder); if (f) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { folder: f.trim() } }); drawMedia(); } }
     if (a === 'rename') { const n = prompt('New name:', x.name); if (n) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { name: n } }); drawMedia(); } }
     if (a === 'del' && confirm(`Remove "${x.name}" from GH Show?`)) { if (cue && cue.id === x.id) setCue(null); mediaLib = await window.gh.invoke('media-remove', { id: x.id }); drawMedia(); }
@@ -1034,7 +1043,7 @@ $('mGrid').onclick = (e) => {
   const x = [...builtInMedia(), ...mediaLib.items].find((i) => i.id === t.dataset.mid);
   if (x) setCue(x);
 };
-$('mGrid').oncontextmenu = (e) => { const t = e.target.closest('[data-mid]'); if (!t || t.dataset.mid.startsWith('bi:')) return; e.preventDefault(); showMenu(mediaLib.items.find((i) => i.id === t.dataset.mid), { x: e.clientX, y: e.clientY }); };
+$('mGrid').oncontextmenu = (e) => { const t = e.target.closest('[data-mid]'); if (!t) return; const x = [...mediaLib.items, ...builtInMedia()].find((i) => i.id === t.dataset.mid); if (!x) return; e.preventDefault(); showMenu(x, { x: e.clientX, y: e.clientY }); };
 
 /* ---------------- logo ---------------- */
 
