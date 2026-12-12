@@ -217,17 +217,26 @@ function next() {
 }
 function prev() {
   if (stopped) return;
-  if (!liveSong) return;
+  if (!liveSong) { if (song) goLive(0); return; }
   if (liveIdx > 0) goLive(liveIdx - 1);
+  else nextSong(-1, true);   // from the first part, back to the end of the previous song
 }
-async function nextSong(delta = 1) {
+// the set-list item we are on: the live one if it is in this set list, otherwise the one open
+function setPos(list) {
+  const at = (x) => (x ? list.findIndex((e) => e.key === x.id) : -1);
+  const li = at(liveSong);
+  return li >= 0 ? li : at(song);
+}
+async function nextSong(delta = 1, toEnd = false) {
   const list = setEntries();
-  const cur = (liveSong || song);
-  const i = cur ? list.findIndex((e) => e.key === cur.id) : -1;
-  const n = list[i + delta];
-  if (!n) { toast(delta > 0 ? 'That was the last item in the set list.' : 'This is the first item.'); return; }
+  if (!list.length) { toast('This service has no songs yet. Pick a service in the Set list tab.'); return; }
+  const i = setPos(list);
+  const n = i < 0 ? list[delta > 0 ? 0 : list.length - 1] : list[i + delta];
+  if (!n) { toast(delta > 0 ? 'That was the last item in the set list.' : 'This is the first item in the set list.'); return; }
+  if (stopped) { stopped = false; resumeState = null; }
   await openEntry(n);
-  goLive(0);
+  goLive(toEnd ? Math.max(0, slides.length - 1) : 0);
+  drawSet();
 }
 function jumpToPart(test, label) {
   const target = song || liveSong;
@@ -1598,6 +1607,7 @@ $('cards').addEventListener('contextmenu', (e) => {
 $('btnNext').onclick = next;
 $('btnPrev').onclick = prev;
 $('btnNextSong').onclick = () => nextSong(1);
+$('btnPrevSong').onclick = () => nextSong(-1);
 $('btnBlack').onclick = () => setMode('black');
 $('btnLogo').onclick = () => setMode('logo');
 $('btnClear').onclick = () => setMode('clear');
