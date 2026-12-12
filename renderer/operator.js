@@ -32,8 +32,15 @@ const allServices = () => [...(lib.schedule || []), ...(lib.localSchedule || [])
 function currentService() { return allServices().find((s) => s.id === serviceId) || null; }
 // what is in the chosen service: GH Song Book's songs, then anything added on this computer (songs, verses, slides)
 function extras() { return (lib.services && lib.services[serviceId] && lib.services[serviceId].extra) || []; }
-function entryKey(x) { return typeof x === 'string' ? x : x.t === 'bible' ? `bible|${x.ref}|${x.a}|${x.b || ''}` : `slide|${x.id}`; }
-function setEntries() {
+function entryKey(x) { return typeof x === 'string' ? x : x.t === 'bible' ? `bible|${x.ref}|${x.a}|${x.b || ''}` : x.t === 'doc' ? `doc|${x.id}` : `slide|${x.id}`; }
+// what this computer keeps for a service: extras, songs hidden here, its own order, and the day's media queue
+const svx = (k = serviceId) => (lib.services && lib.services[k]) || {};
+async function saveSvx(patch, k = serviceId) {
+  lib.services = lib.services || {};
+  lib.services[k] = { ...(lib.services[k] || {}), ...patch };
+  await window.gh.invoke('save-library', { services: lib.services });
+}
+function setEntries(all) {
   const sv = currentService();
   const out = [], seen = new Set();
   (sv ? sv.ids : []).forEach((id) => { if (byId(id) && !seen.has(id)) { seen.add(id); out.push({ key: id, kind: 'song', id, fromSongBook: true }); } });
@@ -43,8 +50,24 @@ function setEntries() {
     if (typeof x === 'string') { if (byId(x)) out.push({ key, kind: 'song', id: x, extraIndex: i }); }
     else if (x.t === 'bible') out.push({ key, kind: 'bible', ref: x.ref, a: x.a, b: x.b, extraIndex: i });
     else if (x.t === 'slide' && slideById(x.id)) out.push({ key, kind: 'slide', id: x.id, extraIndex: i });
+    else if (x.t === 'doc' && docById(x.id)) out.push({ key, kind: 'doc', id: x.id, extraIndex: i });
   });
-  return out;
+  const hid = new Set(svx().hidden || []), order = svx().order || [];
+  let list = all ? out : out.filter((e) => !hid.has(e.key));
+  if (order.length) {
+    const pos = new Map(order.map((k, i) => [k, i]));
+    list = list.map((e, i) => ({ e, o: pos.has(e.key) ? pos.get(e.key) : 1e6 + i })).sort((a, b) => a.o - b.o).map((x) => x.e);
+  }
+  return list;
+}
+const docById = (id) => mediaLib.items.find((x) => x.id === id && x.type === 'doc');
+// a PowerPoint, PDF or Word file: each slide or page is a picture, clicked through like a song
+function docItem(x) {
+  const n = (x.pages || []).length, word = x.src === 'PowerPoint' ? 'slide' : 'page';
+  return {
+    id: `doc|${x.id}`, kind: 'doc', title: x.name, sub: `${x.src || 'File'} · ${n} ${word}${n === 1 ? '' : 's'}`, entry: { t: 'doc', id: x.id },
+    slides: (x.pages || []).map((p, i) => ({ part: x.name, label: `${word[0].toUpperCase() + word.slice(1)} ${i + 1}`, first: i === 0, key: '', lines: [], rows: [], doc: { url: p.url, n: i + 1, of: n, w: p.w, h: p.h } })),
+  };
 }
 function setIds() { return setEntries().filter((e) => e.kind === 'song').map((e) => e.id); }
 const slideById = (id) => (lib.slides || []).find((x) => x.id === id);
@@ -71,6 +94,7 @@ async function openEntry(e) {
   if (e.kind === 'song') return openSong(byId(e.id));
   if (e.kind === 'bible') { try { openSong(await bibleItem(e.ref, e.a, e.b)); } catch (err) { toast(errText(err)); } return; }
   if (e.kind === 'slide') return openSong(slideItem(slideById(e.id)));
+  if (e.kind === 'doc') return openSong(docItem(docById(e.id)));
 }
 function shiftFor(s) {
   if (!s || s.kind) return 0;
@@ -93,10 +117,10 @@ function send() {
   const sl = liveSlides[liveIdx];
   const nx = liveSlides[liveIdx + 1];
   const pm = mode === 'media' ? 'media' : sl ? mode : (mode === 'lyrics' ? 'clear' : mode);
-  const projector = { mode: pm, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, countdown: loop ? loop.label : '', bg: bgObj(sl), logo: logoObj(), style: styleFor(sl), media: pm === 'media' ? liveMedia : null, message: qmsg, textSize: cfg.textSize, transition: cfg.transition };
+  const projector = { mode: pm, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, countdown: loop ? loop.label : '', bg: bgObj(sl), doc: (sl && sl.doc) || null, logo: logoObj(), style: styleFor(sl), media: pm === 'media' ? liveMedia : null, message: qmsg, textSize: cfg.textSize, transition: cfg.transition };
   const stage = {
     mode: projector.mode, song: liveSong ? liveSong.title : '', key: liveSong ? keyFor(liveSong) : '',
-    part: stopped ? 'Not presenting' : sl ? sl.label : '', rows: sl ? sl.rows : [],
+    part: stopped ? 'Not presenting' : sl ? (sl.doc ? `${sl.label} of ${sl.doc.of}` : sl.label) : '', rows: sl ? sl.rows : [], doc: (sl && sl.doc) || null,
     next: nx ? { label: nx.label, line: nx.lines[0] || '' } : nextSongPreview(),
     countdown: loop ? loop.label : '',
     logoMode: (cfg.logo || {}).stage || 'stage', logo: logoObj(),
@@ -107,12 +131,14 @@ function send() {
   $('btnStop').classList.toggle('on', stopped);
   $('btnStop').textContent = stopped ? '▶ Resume' : '■ Stop presenting';
   $('btnStop').title = stopped ? 'Bring back what was showing (Shift+Esc)' : 'Shift+Esc';
-  $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'facebook' ? 'Facebook' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
-  $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || isOnline(liveMedia)));
+  $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'canva' ? 'Canva' : liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'facebook' ? 'Facebook' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
+  const cv = pm === 'media' && liveMedia && liveMedia.type === 'canva';
+  $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || isOnline(liveMedia) || cv));
+  $('mPlay').hidden = $('mRestart').hidden = !!cv; $('mBack').hidden = $('mFwd').hidden = !cv;
   if (pm === 'media' && liveMedia) { $('mediaName').textContent = liveMedia.name; $('mPlay').textContent = liveMedia.state === 'play' ? 'Pause' : 'Play'; }
   // the OBS lower third: lyrics only, with its own look
   const obs = cfg.obsStyle || {};
-  const obsOn = !!sl && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
+  const obsOn = !!sl && !sl.doc && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
   const broadcast = { on: obsOn, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, message: qmsg && qmsg.obs ? qmsg : null, style: obs };
   drawObsMini(broadcast);
   if (!practice) window.gh.show({ projector, stage, broadcast, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
@@ -128,14 +154,14 @@ function publishRemote(projector, pm) {
   const nx = nextSongPreview();
   window.gh.remoteState({
     mode: pm, media: liveMedia && liveMedia.name,
-    live: liveSlides[liveIdx] && pm === 'lyrics' ? { lines: projector.bible ? [projector.bible.ref, projector.bible.a.text] : projector.slide ? [projector.slide.heading, ...(projector.slide.details || [])] : projector.lines } : null,
+    live: liveSlides[liveIdx] && pm === 'lyrics' ? { lines: projector.doc ? [`${liveSong.title} · ${liveSlides[liveIdx].label}`] : projector.bible ? [projector.bible.ref, projector.bible.a.text] : projector.slide ? [projector.slide.heading, ...(projector.slide.details || [])] : projector.lines } : null,
     item: it ? { key: it.id, title: it.title, sub: it.kind ? it.sub : [it.artist, keyFor(it) && 'Key ' + keyFor(it)].filter(Boolean).join(' · '), slides: (it === liveSong ? liveSlides : slides).map((x) => ({ label: x.label, rows: x.rows })) } : null,
     liveIdx: idx, next: nx ? nx.label.replace(/^Next: /, '') : '',
-    set: list.map((e) => ({ key: e.key, title: entryTitle(e), tag: e.kind === 'song' ? keyFor(byId(e.id)) : e.kind === 'bible' ? 'Bible' : 'Slide' })),
+    set: list.map((e) => ({ key: e.key, title: entryTitle(e), tag: e.kind === 'song' ? keyFor(byId(e.id)) : e.kind === 'bible' ? 'Bible' : e.kind === 'doc' ? 'File' : 'Slide' })),
     message: qmsg,
   });
 }
-function entryTitle(e) { return e.kind === 'song' ? (byId(e.id) || {}).title : e.kind === 'bible' ? e.ref : (slideById(e.id) || {}).title; }
+function entryTitle(e) { return e.kind === 'song' ? (byId(e.id) || {}).title : e.kind === 'bible' ? e.ref : e.kind === 'doc' ? (docById(e.id) || {}).name : (slideById(e.id) || {}).title; }
 function nextSongPreview() {
   const list = setEntries();
   const i = liveSong ? list.findIndex((e) => e.key === liveSong.id) : -1;
@@ -149,8 +175,10 @@ function drawPreview(el, p) {
   el.querySelector('.pvbg').style.background = bg && bg.type === 'video' ? '#10203a' : '';
   if (bg && bg.type === 'image') el.querySelector('.pvbg').style.backgroundImage = `url("${bg.url}")`;
   const t = el.querySelector('.pvtext');
-  t.classList.toggle('logo', p.mode === 'logo' || p.mode === 'media');
+  t.classList.toggle('logo', p.mode === 'logo' || p.mode === 'media' || (p.mode === 'lyrics' && !!p.doc));
   if (p.mode === 'logo') { const L = p.logo || logoObj(); t.innerHTML = L.type === 'video' ? `<video src="${L.url}" muted autoplay loop></video>` : `<img src="${L.url}" alt="">`; }
+  else if (p.mode === 'media' && p.media && (p.media.type === 'canva' || !p.media.url)) t.innerHTML = `<span class="pvweb"><b>${p.media.type === 'canva' ? 'Canva' : p.media.type === 'facebook' ? 'Facebook' : 'Online'}</b><small>${esc(p.media.name || '')}</small></span>`;
+  else if (p.mode === 'lyrics' && p.doc) t.innerHTML = `<img class="pvdoc" src="${p.doc.url}" alt="">`;
   else if (p.mode === 'media' && p.media) t.innerHTML = p.media.type === 'video' ? `<video src="${p.media.url}" muted autoplay loop style="width:100%;height:100%;object-fit:contain"></video>` : `<img src="${p.media.url}" alt="" style="max-width:100%;max-height:100%">`;
   else if (p.mode === 'lyrics' && p.bible) t.innerHTML = `<small>${esc(p.bible.ref)}</small>` + [p.bible.a, p.bible.b].filter(Boolean).map((x) => `<span class="pvv">${esc(x.text)} <i>${esc(x.abbr)}</i></span>`).join('');
   else if (p.mode === 'lyrics' && p.slide) t.innerHTML = `<b class="pvh">${esc(p.slide.heading || '')}</b>` + (p.slide.details || []).map((l) => `<span>${esc(l)}</span>`).join('');
@@ -183,7 +211,7 @@ function drawObsMini(p) {
 }
 function drawNext() {
   const nx = liveSlides[liveIdx + 1];
-  const p = { mode: 'lyrics', lines: nx ? nx.lines : [], bible: nx && nx.bible, slide: nx && nx.slide, bg: bgObj(nx) };
+  const p = { mode: 'lyrics', lines: nx ? nx.lines : [], bible: nx && nx.bible, slide: nx && nx.slide, doc: nx && nx.doc, bg: bgObj(nx) };
   $('nextLabel').textContent = nx ? nx.label : (nextSongPreview() || { label: '—' }).label;
   drawPreview($('pvNext'), p);
 }
@@ -193,6 +221,7 @@ function drawNext() {
 function goLive(i, fromSong) {
   const src = fromSong || song;
   if (!src) return;
+  const changed = src !== liveSong || mode === 'media';
   if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? S.buildSlides(src, { shift: shiftFor(src), maxLines: cfg.maxLines }) : slides; }
   if (i < 0 || i >= liveSlides.length) return;
   liveIdx = i;
@@ -200,12 +229,13 @@ function goLive(i, fromSong) {
   if (mode === 'media') { mode = 'lyrics'; liveMedia = null; drawMedia(); }
   if (stopped) { stopped = false; resumeState = null; mode = 'lyrics'; syncModeButtons(); }
   if (mode === 'clear') mode = 'lyrics';
-  send(); drawCards(); drawSet();
+  send(); drawCards(); drawSet(); if (changed) drawQueue();
   const b = liveSlides[i] && liveSlides[i].bible;
   if (b && !practice) [b.a, b.b].forEach((x) => { if (x && x.fums) window.gh.invoke('bible-shown', { fums: x.fums }); });
 }
 function next() {
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
+  if (mode === 'media' && liveMedia && liveMedia.type === 'canva') { canvaStep(1); return; }
   if (mode === 'media') { toast('A picture or video is live. Press Esc to clear it, or click a part.'); return; }
   if (loop) { toast('The countdown is running. Click a part, or press Stop countdown, to end it.'); return; }
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
@@ -217,6 +247,7 @@ function next() {
 }
 function prev() {
   if (stopped) return;
+  if (mode === 'media' && liveMedia && liveMedia.type === 'canva') { canvaStep(-1); return; }
   if (!liveSong) { if (song) goLive(0); return; }
   if (liveIdx > 0) goLive(liveIdx - 1);
   else nextSong(-1, true);   // from the first part, back to the end of the previous song
@@ -479,15 +510,15 @@ $('seSave').onclick = async () => {
 function drawCards() {
   const host = $('cards');
   if (!song) { host.innerHTML = '<div class="empty">Pick a song from the set list or the Songs tab.</div>'; return; }
-  if (!slides.length) { host.innerHTML = `<div class="empty">${song.kind === 'slide' ? 'This slide is empty. Edit it in the Slides tab.' : 'This song has no words yet. Add them in GH Song Book.'}</div>`; return; }
+  if (!slides.length) { host.innerHTML = `<div class="empty">${song.kind === 'slide' ? 'This slide is empty. Edit it in the Slides tab.' : song.kind === 'doc' ? 'This file has no pages.' : 'This song has no words yet. Add them in GH Song Book.'}</div>`; return; }
   const isLive = liveSong === song;
   host.innerHTML = slides.map((s, i) => {
     const live = isLive && i === liveIdx, nx = isLive ? i === liveIdx + 1 : i === 0;
     return `<button class="card${live ? ' live' : nx ? ' next' : ''}" data-i="${i}">
-      <span class="h"><span class="dot" style="background:${s.bible ? '#9db7ff' : s.slide ? '#8be3b1' : S.partColor(s.part)}"></span><b>${esc(s.label)}</b>
+      <span class="h"><span class="dot" style="background:${s.bible ? '#9db7ff' : s.slide ? '#8be3b1' : s.doc ? '#e0a6ff' : S.partColor(s.part)}"></span><b>${esc(s.label)}</b>
       ${s.key ? `<span class="key" title="Shortcut key">${esc(s.key)}</span>` : ''}
       ${live ? '<span class="badge live">LIVE</span>' : nx ? '<span class="badge next">NEXT</span>' : ''}</span>
-      <span class="txt">${s.bible ? [s.bible.a, s.bible.b].filter(Boolean).map((x) => `<span class="vv"><i>${esc(x.abbr)}</i> ${esc(x.text)}</span>`).join('') : s.slide ? `<b>${esc(s.slide.heading || '')}</b>\n${esc((s.slide.details || []).join('\n'))}` : esc(s.lines.join('\n'))}</span></button>`;
+      <span class="txt">${s.doc ? `<img class="docth" src="${s.doc.url}" alt="" loading="lazy">` : s.bible ? [s.bible.a, s.bible.b].filter(Boolean).map((x) => `<span class="vv"><i>${esc(x.abbr)}</i> ${esc(x.text)}</span>`).join('') : s.slide ? `<b>${esc(s.slide.heading || '')}</b>\n${esc((s.slide.details || []).join('\n'))}` : esc(s.lines.join('\n'))}</span></button>`;
   }).join('');
   const lc = host.querySelector('.card.live');
   if (lc) lc.scrollIntoView({ block: 'nearest' });
@@ -501,19 +532,64 @@ function drawServices() {
     serviceId = (up || list[list.length - 1]).id;
   }
   sel.innerHTML = list.map((s) => `<option value="${esc(s.id)}"${s.id === serviceId ? ' selected' : ''}>${esc(s.date)} · ${esc(s.name || 'Service')}${s.local ? ' (this PC)' : ''}</option>`).join('');
+  drawQueue();
 }
+let setEditing = false;
 function drawSet() {
   const list = setEntries();
+  const sv = currentService();
   $('setEmpty').hidden = !!list.length;
+  $('setEdit').hidden = !list.length && !(svx().hidden || []).length;
+  $('setEdit').textContent = setEditing ? '✓ Done' : '✎ Edit list';
+  $('setEdit').classList.toggle('on', setEditing);
+  $('setCount').textContent = list.length ? `${list.length} item${list.length === 1 ? '' : 's'}` : '';
+  $('setEditNote').hidden = !setEditing;
+  if (setEditing) $('setEditNote').textContent = !sv || sv.local ? 'Use ↑ ↓ to change the order and × to take an item out.'
+    : canEditSB() ? 'Use ↑ ↓ to change the order and × to take an item out. Songs from GH Song Book change there too, so the band sees it.'
+    : "Use ↑ ↓ to change the order and × to take an item out. GH Song Book's songs are only hidden on this computer, because changing the service needs a leader's sign-in.";
+  const hid = (svx().hidden || []).length;
+  $('setUnhide').hidden = !hid; $('setUnhide').textContent = `Show ${hid} hidden song${hid === 1 ? '' : 's'}`;
+  $('setList').classList.toggle('editing', setEditing);
   $('setList').innerHTML = list.map((e, i) => {
     const cur = (liveSong && liveSong.id === e.key) || (!liveSong && song && song.id === e.key);
     let title = '', sub = '', tag = '';
     if (e.kind === 'song') { const s = byId(e.id); title = s.title; sub = s.artist || ''; tag = keyFor(s); }
     else if (e.kind === 'bible') { title = e.ref; sub = [e.a, e.b].filter(Boolean).join(' · '); tag = 'Bible'; }
+    else if (e.kind === 'doc') { const d = docItem(docById(e.id)); title = d.title; sub = d.sub; tag = 'File'; }
     else { const sl = slideById(e.id); title = sl.title; sub = `${sl.pages.length} page${sl.pages.length === 1 ? '' : 's'}`; tag = 'Slide'; }
-    const rm = e.extraIndex !== undefined ? `<button class="rm" data-rm="${e.extraIndex}" title="Remove from this service" aria-label="Remove ${esc(title)}">×</button>` : '';
-    return `<li class="${cur ? 'cur' : ''} k-${e.kind}" data-key="${esc(e.key)}"><span class="n">${i + 1}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${tag ? `<span class="kchip">${esc(tag)}</span>` : ''}${rm}</li>`;
+    const tools = setEditing ? `<span class="etools"><button data-mv="-1" data-k="${esc(e.key)}" title="Move up" aria-label="Move ${esc(title)} up"${i === 0 ? ' disabled' : ''}>↑</button><button data-mv="1" data-k="${esc(e.key)}" title="Move down" aria-label="Move ${esc(title)} down"${i === list.length - 1 ? ' disabled' : ''}>↓</button><button class="rm" data-rmk="${esc(e.key)}" title="Take out of this service" aria-label="Remove ${esc(title)}">×</button></span>`
+      : e.extraIndex !== undefined ? `<button class="rm" data-rmk="${esc(e.key)}" title="Remove from this service" aria-label="Remove ${esc(title)}">×</button>` : '';
+    return `<li class="${cur && !setEditing ? 'cur' : ''} k-${e.kind}" data-key="${esc(e.key)}"><span class="n">${i + 1}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${tag && !setEditing ? `<span class="kchip">${esc(tag)}</span>` : ''}${tools}</li>`;
   }).join('');
+}
+// take one item out of the service: extras on this computer, GH Song Book songs there (leaders) or hidden here
+async function removeFromSet(key) {
+  const e = setEntries(true).find((x) => x.key === key); if (!e) return;
+  const title = entryTitle(e) || 'this item';
+  if (e.extraIndex !== undefined) { const list = extras().slice(); list.splice(e.extraIndex, 1); await saveExtras(list); drawSet(); toast(`Took "${title}" out of this service.`); return; }
+  const sv = currentService(); if (!sv) return;
+  if (sv.local || canEditSB()) {
+    if (!sv.local && !confirm(`Take "${title}" out of this service in GH Song Book?\nThe band sees the change too. You can add it back from the Songs tab.`)) return;
+    try { await saveService({ ...sv, ids: (sv.ids || []).filter((id) => id !== e.id) }); toast(`Took "${title}" out of this service${sv.local ? '' : ' in GH Song Book'}.`); return; }
+    catch (err) { toast(errText(err) + ' Hidden on this computer instead.'); }
+  }
+  await saveSvx({ hidden: [...new Set([...(svx().hidden || []), key])] });
+  drawSet(); if (sv.local || canEditSB()) return;
+  toast(`Hid "${title}" on this computer. It is still in GH Song Book's service.`);
+}
+async function moveInSet(key, d) {
+  const keys = setEntries().map((x) => x.key), i = keys.indexOf(key), j = i + d;
+  if (i < 0 || j < 0 || j >= keys.length) return;
+  [keys[i], keys[j]] = [keys[j], keys[i]];
+  await saveSvx({ order: keys }); drawSet();
+}
+// when editing ends, GH Song Book gets the new song order too (leaders, or a service kept on this computer)
+async function finishSetEdit() {
+  const sv = currentService(); if (!sv || !(sv.local || canEditSB())) return;
+  const shown = setEntries().filter((e) => e.fromSongBook).map((e) => e.id);
+  const ids = [...shown, ...(sv.ids || []).filter((id) => !shown.includes(id))];
+  if (ids.join() === (sv.ids || []).join()) return;
+  try { await saveService({ ...sv, ids }); if (!sv.local) toast('New order saved to GH Song Book.'); } catch (err) { toast(errText(err) + ' The order is kept on this computer.'); }
 }
 function drawSongs() {
   const q = S.normTitle($('search').value);
@@ -527,11 +603,53 @@ function drawSongs() {
   $('songCount').textContent = `${list.length} of ${allSongs().length} songs`;
   $('songList').innerHTML = list.slice(0, 250).map((s) => `<li data-id="${esc(s.id)}"><span class="t"><b>${esc(s.title)}${String(s.id).startsWith('local-') ? '<span class="local">this PC</span>' : ''}${S.hasChords(s.text) ? '' : '<span class="nochords" title="No chords yet: open it and use Edit song → Find chords">NO CHORDS</span>'}</b><small>${esc([s.artist, s.key && 'Key ' + s.key].filter(Boolean).join(' · '))}</small></span><button class="add" data-add="${esc(s.id)}" title="Add to this service" aria-label="Add ${esc(s.title)} to this service">+</button></li>`).join('');
 }
-function drawBgs() {
-  const um = cfg.background && cfg.background.media && mediaLib.items.find((x) => x.id === cfg.background.media);
-  const userTile = um ? `<button class="sel" data-umedia="${esc(um.id)}" title="${esc(um.name)}" style="${um.type === 'image' ? `background-image:url('${um.url}')` : ''}">${um.type === 'video' ? `<video src="${um.url}" muted loop autoplay playsinline></video>` : ''}<span>${esc(um.name)}</span></button>` : '';
-  $('bgs').innerHTML = userTile + bgs.map((b) => `<button class="${cfg.background && cfg.background.file === b.file ? 'sel' : ''}" data-bg="${esc(b.file)}" title="${esc(b.name)}" style="${b.type === 'image' ? `background-image:url('${b.url}')` : ''}">${b.type === 'video' ? `<video src="${b.url}" muted loop autoplay playsinline></video>` : ''}<span>${b.type === 'video' ? '▶ ' : ''}${esc(b.name)}</span></button>`).join('') + '<button class="frommedia" id="bgFromMedia">From Media…</button>';
+/* the day's queue: the backgrounds, videos, Canva designs and files for this service, ready to cue */
+const qKey = () => serviceId || 'day:' + today();
+const queueIds = () => svx(qKey()).queue || [];
+const anyMedia = (id) => (String(id).startsWith('bi:') ? builtInMedia() : mediaLib.items).find((x) => x.id === id);
+const inQueue = (id) => queueIds().includes(id);
+async function saveQueue(ids) { await saveSvx({ queue: ids, queueAt: Date.now() }, qKey()); drawQueue(); drawMedia(); drawFiles(); }
+async function toggleQueue(id) {
+  const x = anyMedia(id); if (!x) return;
+  const on = inQueue(id);
+  await saveQueue(on ? queueIds().filter((q) => q !== id) : [...queueIds(), id]);
+  toast(on ? `Took "${x.name}" out of the queue.` : `"${x.name}" is in the queue.`);
 }
+const bgId = () => { const b = cfg.background; return !b || b.type === 'none' ? '' : b.media || 'bi:' + b.file; };
+function bgName() { const b = cfg.background; if (!b || b.type === 'none') return 'None (black)'; const x = anyMedia(bgId()); return x ? x.name : 'None (black)'; }
+async function setBackground(x) {
+  const patch = !x ? { type: 'none' } : String(x.id).startsWith('bi:') ? { type: x.type, file: x.id.slice(3) } : { type: x.type, media: x.id };
+  cfg = await window.gh.invoke('set-config', { background: patch });
+  drawQueue(); drawMedia(); send();
+  toast(x ? `Background: ${x.name}.` : 'No background: words on black.');
+}
+const KIND = { image: 'PHOTO', video: 'VIDEO', youtube: 'YOUTUBE', facebook: 'FACEBOOK', canva: 'CANVA', doc: 'FILE' };
+function thumbHtml(x) {
+  if (x.type === 'video') return `<video src="${x.url}" muted preload="metadata"></video>`;
+  if (x.type === 'canva') return '<span class="cvth">Canva</span>';
+  if (x.type === 'facebook') return '<span class="fbth">f</span>';
+  return x.url ? `<img src="${x.url}" alt="" loading="lazy">` : '';
+}
+function drawQueue() {
+  const sv = currentService();
+  $('qFor').textContent = sv ? `${sv.date} · ${sv.name || 'Service'}` : 'today';
+  const items = queueIds().map(anyMedia).filter(Boolean), cur = bgId();
+  $('queue').hidden = !items.length; $('qEmpty').hidden = !!items.length;
+  $('queue').innerHTML = items.map((x) => {
+    const still = x.type === 'image' || x.type === 'video';
+    const k = `doc|${x.id}`, dLive = x.type === 'doc' && mode !== 'media' && liveSong && liveSong.id === k, dOpen = x.type === 'doc' && song && song.id === k;
+    return `<button class="qt${x.id === cur ? ' sel' : ''}${(cue && cue.id === x.id) || (dOpen && !dLive) ? ' cued' : ''}${(mode === 'media' && liveMedia && liveMedia.id === x.id) || dLive ? ' live' : ''}" data-qid="${esc(x.id)}" title="${esc(x.name)} · click to ${x.type === 'doc' ? 'open its pages' : 'cue it in Next'}, right-click for more">
+      <span class="th">${thumbHtml(x)}</span><span class="qk">${KIND[x.type] || ''}</span>${still ? `<span class="qbg${x.id === cur ? ' on' : ''}" data-qbg="${esc(x.id)}" role="button" title="${x.id === cur ? 'This is the background behind the words' : 'Use as the background behind the words'}">BG</span>` : ''}<span class="qn">${esc(x.name)}</span></button>`;
+  }).join('');
+  if (!items.length) {
+    const last = Object.entries(lib.services || {}).filter(([k, v]) => k !== qKey() && v && (v.queue || []).some(anyMedia)).sort((a, b) => (b[1].queueAt || 0) - (a[1].queueAt || 0))[0];
+    $('qCopy').hidden = !last;
+    if (last) { const n = last[1].queue.filter(anyMedia).length; $('qCopy').dataset.k = last[0]; $('qCopy').textContent = `Use the last queue (${n} item${n === 1 ? '' : 's'})`; }
+  }
+  $('bgNowName').textContent = bgName();
+  $('bgNone').hidden = !cur;
+}
+function drawBgs() { drawQueue(); }
 function drawChips() {
   const proj = displays.find((d) => d.role === 'projector'), st = displays.find((d) => d.role === 'stage');
   const w = cfg.outputsAsWindows;
@@ -1069,9 +1187,19 @@ $('stSave').onclick = async () => {
 /* ---------------- media ---------------- */
 
 const builtInMedia = () => bgs.map((b) => ({ id: 'bi:' + b.file, name: b.name, type: b.type, url: b.url, folder: 'Built-in', builtIn: true, file: b.file }));
-function mediaItems(folder) {
-  if (folder === 'Built-in') return builtInMedia();
-  return mediaLib.items.filter((x) => folder === 'All files' || x.folder === folder);
+// photos and videos (Canva designs and files have their own tab); All files includes the built-in backgrounds
+const isPlain = (x) => x.type !== 'canva' && x.type !== 'doc';
+let mQuery = '';
+function mediaItems(folder, raw) {
+  let l = folder === 'Built-in' ? builtInMedia() : mediaLib.items.filter((x) => isPlain(x) && (folder === 'All files' || x.folder === folder));
+  if (folder === 'All files') l = [...l, ...builtInMedia()];
+  if (raw) return l;
+  const t = cfg.mediaFilter || 'all';
+  if (t === 'image') l = l.filter((x) => x.type === 'image');
+  else if (t === 'video') l = l.filter((x) => x.type !== 'image');
+  const q = mQuery.trim().toLowerCase();
+  if (q) l = l.filter((x) => String(x.name).toLowerCase().includes(q));
+  return l;
 }
 function drawMedia() {
   const folders = ['All files', 'Built-in', ...mediaLib.folders];
@@ -1079,16 +1207,18 @@ function drawMedia() {
   $('mFolders').innerHTML = folders.map((f) => `<button class="${f === mFolder ? 'on' : ''}" data-f="${esc(f)}">${f === 'YouTube' ? '▶' : '📁'} ${esc(f === 'Built-in' ? 'Built-in backgrounds' : f)} <small>${mediaItems(f).length}</small></button>`).join('') + '<button class="new" id="mNewFolder">+ New folder</button>';
   $('mDrop').hidden = mFolder === 'YouTube' || mFolder === 'Facebook';
   $('mGrid').classList.toggle('big', cfg.mediaTiles === 'big');
+  document.querySelectorAll('[data-mt]').forEach((b) => b.classList.toggle('on', (cfg.mediaFilter || 'all') === b.dataset.mt));
   document.querySelectorAll('[data-mv]').forEach((b) => b.classList.toggle('on', (cfg.mediaTiles || 'small') === b.dataset.mv));
   $('mFolderName').textContent = mFolder === 'Built-in' ? 'Built-in backgrounds' : mFolder;
   const own = !['All files', 'Built-in'].includes(mFolder);
   $('mRename').hidden = $('mDelFolder').hidden = !own;
   $('mAddLabel').textContent = `+ Add files to ${own ? mFolder : 'a folder'}`;
-  const items = mediaItems(mFolder);
+  const items = mediaItems(mFolder), cur = bgId();
   $('mGrid').innerHTML = items.length ? items.map((x) => `<button class="mtile${cue && cue.id === x.id ? ' cued' : ''}${liveMedia && liveMedia.id === x.id ? ' live' : ''}" data-mid="${esc(x.id)}" title="${esc(x.name)} · right-click for more">
-      <span class="th">${x.type === 'facebook' ? '<span class="fbth">f</span>' : x.type === 'video' ? `<video src="${x.url}" muted preload="metadata"></video>` : `<img src="${x.url}" alt="" loading="lazy">`}<span class="k${x.type === 'youtube' ? ' yt' : x.type === 'facebook' ? ' fb' : ''}">${{ video: 'VIDEO', youtube: 'YOUTUBE', facebook: 'FACEBOOK', image: 'IMAGE' }[x.type] || 'IMAGE'}</span>${x.sound ? '<span class="snd">🔊</span>' : ''}</span>
+      <span class="th">${x.type === 'facebook' ? '<span class="fbth">f</span>' : x.type === 'video' ? `<video src="${x.url}" muted preload="metadata"></video>` : `<img src="${x.url}" alt="" loading="lazy">`}<span class="k${x.type === 'youtube' ? ' yt' : x.type === 'facebook' ? ' fb' : ''}">${KIND[x.type] || 'PHOTO'}</span>${x.sound ? '<span class="snd">🔊</span>' : ''}${x.id === cur ? '<span class="isbg" title="The background behind the words">BG</span>' : ''}</span>
+      <span class="qb${inQueue(x.id) ? ' on' : ''}" data-q="${esc(x.id)}" role="button" title="${inQueue(x.id) ? 'In today\'s queue. Click to take it out.' : 'Put in today\'s queue'}" aria-label="${inQueue(x.id) ? 'Take out of' : 'Put in'} today's queue">${inQueue(x.id) ? '✓' : '＋'}</span>
       ${cfg.stopShows === 'media' && cfg.stopMedia && cfg.stopMedia.id === x.id ? '<span class="stopb" title="Shows after Stop presenting">■ STOP</span>' : ''}<b>${esc(x.name)}</b>${x.builtIn ? '' : `<span class="more" data-more="${esc(x.id)}" role="button" aria-label="More for ${esc(x.name)}">⋯</span>`}</button>`).join('')
-    : '<p class="muted small">No files here yet.</p>';
+    : `<p class="muted small">${mediaItems(mFolder, true).length ? 'Nothing here matches. Try All, or clear the search.' : 'No files here yet.'}</p>`;
   detectSounds();
 }
 // find out which videos have sound, so the operator is warned before they play in the room
@@ -1120,10 +1250,21 @@ function setCue(x) {
     $('cueStart').querySelector('[value=bg]').hidden = isOnline(x);
     $('cueStart').value = x.type === 'image' || isOnline(x) ? 'play' : x.sound ? 'pause' : 'loop';
     $('cueMute').hidden = isOnline(x);
-    $('cueYt').hidden = !isOnline(x); if (isOnline(x)) $('cueYt').textContent = `Plays from ${x.type === 'facebook' ? 'Facebook' : 'YouTube'}, so it needs internet. The preview here is muted; press play in it to check the video before Go live.`;
+    $('cueStart').hidden = x.type === 'canva';
+    $('cueYt').hidden = !isOnline(x); if (isOnline(x)) $('cueYt').textContent = x.type === 'canva' ? 'Plays from Canva, so it needs internet. After Go live, Space or Next part moves to the next page of the design, and ‹ Back goes back.' : `Plays from ${x.type === 'facebook' ? 'Facebook' : 'YouTube'}, so it needs internet. The preview here is muted; press play in it to check the video before Go live.`;
     $('cueMute').textContent = '🔇 Preview muted';
   }
-  drawMedia();
+  drawMedia(); drawQueue(); drawFiles();
+}
+// click on a queued item: files open their pages in the middle, everything else is cued in Next
+function useItem(x) {
+  if (!x) return;
+  if (x.type === 'doc') { openSong(docItem(x)); drawQueue(); return; }
+  setCue(x);
+}
+async function canvaStep(d) {
+  try { const r = await window.gh.invoke('canva-step', { dir: d }); if (!r || !r.done) toast('The Canva design is not on the projector screen.'); }
+  catch (e) { toast(errText(e)); }
 }
 function goLiveCue() {
   if (!cue) return;
@@ -1135,17 +1276,19 @@ function goLiveCue() {
   }
   if (loop) endLoop(true);
   stopped = false; mode = 'media';
-  if (isOnline(x) && !navigator.onLine) { toast('This computer is offline, so online videos cannot play.'); return; }
+  if (isOnline(x) && !navigator.onLine) { toast(x.type === 'canva' ? 'This computer is offline, so Canva cannot play. Download the design from Canva as a PDF and add it under Canva & files.' : 'This computer is offline, so online videos cannot play.'); return; }
   liveMedia = { id: x.id, name: x.name, type: x.type, url: x.url, ytId: x.ytId, href: x.href, ytStart: x.start || 0, port: (phones && phones.port) || 5050, start: how, state: how === 'pause' ? 'pause' : 'play', loop: how === 'loop', seq: ++mediaSeq };
-  syncModeButtons(); setCue(null); send(); drawMedia();
+  syncModeButtons(); setCue(null); send(); drawMedia(); drawQueue(); drawFiles();
 }
 function mediaCmd(c) {
-  if (mode !== 'media' || !liveMedia || (liveMedia.type !== 'video' && !isOnline(liveMedia))) return;
+  if (mode !== 'media' || !liveMedia || liveMedia.type === 'canva' || (liveMedia.type !== 'video' && !isOnline(liveMedia))) return;
   if (c === 'toggle') liveMedia.state = liveMedia.state === 'play' ? 'pause' : 'play';
   if (c === 'restart') { liveMedia.seq = ++mediaSeq; liveMedia.restart = Date.now(); liveMedia.state = 'play'; }
   send();
 }
 $('mPlay').onclick = () => mediaCmd('toggle');
+$('mBack').onclick = () => canvaStep(-1);
+$('mFwd').onclick = () => canvaStep(1);
 $('mRestart').onclick = () => mediaCmd('restart');
 $('cueGo').onclick = goLiveCue;
 $('cueRemove').onclick = () => setCue(null);
@@ -1155,14 +1298,16 @@ $('mFolders').onclick = async (e) => {
   const b = e.target.closest('[data-f]'); if (b) { mFolder = b.dataset.f; drawMedia(); }
 };
 $('mRename').onclick = async () => { const n = prompt('New name for this folder:', mFolder); if (n && n !== mFolder) { mediaLib = await window.gh.invoke('media-folder', { action: 'rename', name: mFolder, to: n }); mFolder = n.trim(); drawMedia(); } };
-$('mDelFolder').onclick = async () => { const n = mediaItems(mFolder).length; if (!confirm(`Delete the folder "${mFolder}"${n ? ` and the ${n} file${n === 1 ? '' : 's'} in it` : ''}? Files are removed from GH Show only; your original files stay where they were.`)) return; mediaLib = await window.gh.invoke('media-folder', { action: 'delete', name: mFolder }); mFolder = 'All files'; drawMedia(); };
+$('mDelFolder').onclick = async () => { const n = mediaItems(mFolder, true).length; if (!confirm(`Delete the folder "${mFolder}"${n ? ` and the ${n} file${n === 1 ? '' : 's'} in it` : ''}? Files are removed from GH Show only; your original files stay where they were.`)) return; mediaLib = await window.gh.invoke('media-folder', { action: 'delete', name: mFolder }); mFolder = 'All files'; drawMedia(); };
 const addTarget = () => (['All files', 'Built-in'].includes(mFolder) ? (mediaLib.folders[0] || 'Backgrounds') : mFolder);
 $('mAdd').onclick = async () => { const r = await window.gh.invoke('media-add', { folder: addTarget() }); if (r) { mediaLib = r; drawMedia(); toast(`Added ${r.added.length} file${r.added.length === 1 ? '' : 's'}.`); } };
-const isOnline = (x) => !!x && (x.type === 'youtube' || x.type === 'facebook');
-const onlinePage = (x) => (x.type === 'facebook' ? `fb.html?href=${encodeURIComponent(x.href)}` : `yt.html?v=${encodeURIComponent(x.ytId)}&start=${x.start || 0}`);
+const isOnline = (x) => !!x && (x.type === 'youtube' || x.type === 'facebook' || x.type === 'canva');
+const onlinePage = (x) => (x.type === 'canva' ? `canva.html?u=${encodeURIComponent(x.url)}` : x.type === 'facebook' ? `fb.html?href=${encodeURIComponent(x.href)}` : `yt.html?v=${encodeURIComponent(x.ytId)}&start=${x.start || 0}`);
 // YouTube and Facebook links: nothing is downloaded; the video plays from YouTube when it goes live
 function openYt() { $('ytLink').value = ''; $('ytName').value = ''; $('ytErr').textContent = ''; $('ytDlg').showModal(); setTimeout(() => $('ytLink').focus(), 50); }
 $('mYt').onclick = openYt;
+$('mType').onclick = async (e) => { const b = e.target.closest('[data-mt]'); if (!b) return; cfg = await window.gh.invoke('set-config', { mediaFilter: b.dataset.mt }); drawMedia(); };
+$('mSearch').addEventListener('input', () => { mQuery = $('mSearch').value; drawMedia(); });
 document.querySelector('.mview').onclick = async (e) => { const b = e.target.closest('[data-mv]'); if (!b) return; cfg = await window.gh.invoke('set-config', { mediaTiles: b.dataset.mv }); drawMedia(); };
 $('ytCancel').onclick = () => $('ytDlg').close();
 $('ytLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('ytAdd').click(); });
@@ -1189,32 +1334,49 @@ $('mDrop').ondrop = async (e) => {
   const r = await window.gh.invoke('media-drop', { paths, folder: addTarget() });
   mediaLib = r; drawMedia(); toast(`Added ${r.added.length} file${r.added.length === 1 ? '' : 's'}.`);
 };
-function showMenu(x, at) {
+function showMenu(x, at, fromQueue) {
+  if (!x) return;
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const m = document.createElement('div'); m.className = 'menu';
   m.style.left = Math.min(at.x, innerWidth - 220) + 'px'; m.style.top = Math.min(at.y, innerHeight - 200) + 'px';
-  const builtIn = String(x.id).startsWith('bi:'), still = x.type === 'image' || x.type === 'video';
+  const builtIn = String(x.id).startsWith('bi:'), still = x.type === 'image' || x.type === 'video', own = x.type === 'canva' || x.type === 'doc';
+  const qi = queueIds().indexOf(x.id);
   const isStop = (cfg.stopShows === 'media') && cfg.stopMedia && cfg.stopMedia.id === x.id;
-  m.innerHTML = (still ? '<button data-a="bg">Use as background</button>' : '')
+  m.innerHTML = (qi >= 0 ? '<button data-a="q">Take out of today\'s queue</button>' : '<button data-a="q">Put in today\'s queue</button>')
+    + (fromQueue && qi > 0 ? '<button data-a="ql">Move earlier in the queue</button>' : '')
+    + (fromQueue && qi >= 0 && qi < queueIds().length - 1 ? '<button data-a="qr">Move later in the queue</button>' : '')
+    + (x.type === 'doc' ? '<button data-a="set">Add to this service\'s set list</button>' : '')
+    + (still ? `<button data-a="bg">${bgId() === x.id ? '✓ The background now' : 'Use as background'}</button>` : '')
     + (still ? `<button data-a="stop">${isStop ? '✓ Shown after Stop presenting' : 'Show after Stop presenting'}</button>` : '')
-    + (builtIn ? '' : '<button data-a="move">Move to folder…</button><button data-a="rename">Rename…</button><button data-a="del">Remove from GH Show</button>');
+    + (builtIn ? '' : `${own ? '' : '<button data-a="move">Move to folder…</button>'}<button data-a="rename">Rename…</button><button data-a="del">Remove from GH Show</button>`);
   document.body.appendChild(m);
   const close = () => { m.remove(); document.removeEventListener('click', close, true); };
   setTimeout(() => document.addEventListener('click', close, true), 0);
   m.onclick = async (e) => {
     const a = e.target.dataset.a; close();
-    if (a === 'bg') { cfg = await window.gh.invoke('set-config', builtIn ? { background: { type: x.type, file: x.id.slice(3) } } : { background: { type: x.type, media: x.id } }); drawBgs(); send(); toast('Background changed.'); }
+    if (a === 'q') toggleQueue(x.id);
+    if (a === 'ql' || a === 'qr') { const q = queueIds().slice(), j = qi + (a === 'ql' ? -1 : 1); [q[qi], q[j]] = [q[j], q[qi]]; saveQueue(q); }
+    if (a === 'set') addToService({ t: 'doc', id: x.id });
+    if (a === 'bg' && bgId() !== x.id) setBackground(x);
     if (a === 'stop') {
       if (isStop) { cfg = await window.gh.invoke('set-config', { stopShows: 'logo' }); toast('Stop presenting shows the logo again.'); }
       else { cfg = await window.gh.invoke('set-config', { stopShows: 'media', stopMedia: { id: x.id } }); toast(`"${x.name}" shows when you press Stop presenting.`); }
       drawMedia(); if (stopped) { const r = resumeState; stopped = false; stopPresenting(); resumeState = r; }
     }
     if (a === 'move') { const f = prompt(`Move "${x.name}" to which folder?\n${mediaLib.folders.join(', ')}`, x.folder); if (f) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { folder: f.trim() } }); drawMedia(); } }
-    if (a === 'rename') { const n = prompt('New name:', x.name); if (n) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { name: n } }); drawMedia(); } }
-    if (a === 'del' && confirm(`Remove "${x.name}" from GH Show?`)) { if (cue && cue.id === x.id) setCue(null); mediaLib = await window.gh.invoke('media-remove', { id: x.id }); drawMedia(); }
+    if (a === 'rename') { const n = prompt('New name:', x.name); if (n) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { name: n } }); drawMedia(); drawFiles(); drawQueue(); drawSet(); } }
+    if (a === 'del' && confirm(`Remove "${x.name}" from GH Show?${x.type === 'doc' ? ' Your original file stays where it was.' : ''}`)) {
+      if (cue && cue.id === x.id) setCue(null);
+      if (song && song.id === `doc|${x.id}`) { song = null; slides = []; $('songTitle').textContent = ''; $('songSub').textContent = ''; drawCards(); }
+      mediaLib = await window.gh.invoke('media-remove', { id: x.id });
+      if (qi >= 0) await saveQueue(queueIds().filter((q) => q !== x.id));
+      drawMedia(); drawFiles(); drawQueue(); drawSet();
+    }
   };
 }
 $('mGrid').onclick = (e) => {
+  const qb = e.target.closest('[data-q]');
+  if (qb) { e.stopPropagation(); toggleQueue(qb.dataset.q); return; }
   const more = e.target.closest('[data-more]');
   if (more) { e.stopPropagation(); showMenu(mediaLib.items.find((i) => i.id === more.dataset.more), { x: e.clientX, y: e.clientY }); return; }
   const t = e.target.closest('[data-mid]'); if (!t) return;
@@ -1222,6 +1384,68 @@ $('mGrid').onclick = (e) => {
   if (x) setCue(x);
 };
 $('mGrid').oncontextmenu = (e) => { const t = e.target.closest('[data-mid]'); if (!t) return; const x = [...mediaLib.items, ...builtInMedia()].find((i) => i.id === t.dataset.mid); if (!x) return; e.preventDefault(); showMenu(x, { x: e.clientX, y: e.clientY }); };
+
+/* ---------------- Canva & files ---------------- */
+
+function drawFiles() {
+  const row = (x, thumb, sub) => `<li data-fid="${esc(x.id)}" class="${(cue && cue.id === x.id) || (liveMedia && liveMedia.id === x.id) || (song && song.id === `doc|${x.id}`) ? 'cur' : ''}">${thumb}<span class="t"><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>
+    <button class="qadd${inQueue(x.id) ? ' on' : ''}" data-q="${esc(x.id)}" title="${inQueue(x.id) ? 'In today\'s queue. Click to take it out.' : 'Put in today\'s queue'}">${inQueue(x.id) ? '✓ Queued' : '＋ Queue'}</button><button class="add" data-fmore="${esc(x.id)}" title="More" aria-label="More for ${esc(x.name)}">⋯</button></li>`;
+  const cv = mediaLib.items.filter((x) => x.type === 'canva'), dc = mediaLib.items.filter((x) => x.type === 'doc');
+  $('cvList').innerHTML = cv.map((x) => row(x, '<span class="fth cvth">Canva</span>', 'Canva design · plays from the internet')).join('');
+  $('docList').innerHTML = dc.map((x) => row(x, `<img class="fth" src="${x.url}" alt="">`, docItem(x).sub)).join('');
+}
+async function addCanva() {
+  const link = $('cvLink').value.trim();
+  if (!link) { $('cvLink').focus(); return; }
+  $('cvAdd').disabled = true; $('cvMsg').classList.remove('err'); $('cvMsg').textContent = 'Adding…';
+  try {
+    const r = await window.gh.invoke('canva-add', { link });
+    mediaLib = r; const x = r.added[0];
+    $('cvLink').value = '';
+    await saveQueue([...queueIds(), x.id]);
+    $('cvMsg').textContent = `Added "${x.name}" and put it in today's queue.${r.wasEdit ? ' That was an edit link, so GH Show uses the view link instead: in Canva, set Share → Access to "Anyone with the link" so the projector can open it.' : ''}`;
+  } catch (e) { $('cvMsg').classList.add('err'); $('cvMsg').textContent = errText(e); }
+  finally { $('cvAdd').disabled = false; }
+}
+$('cvAdd').onclick = addCanva;
+$('cvLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') addCanva(); });
+async function addDocs(paths) {
+  const r = await window.gh.invoke('doc-add', paths ? { paths } : {});
+  if (!r) return;
+  mediaLib = r;
+  const ids = [...r.added.map((x) => x.id), ...(r.toMedia || []).map((x) => x.id)];
+  if (ids.length) await saveQueue([...queueIds(), ...ids.filter((id) => !inQueue(id))]);
+  drawMedia(); drawFiles();
+  const msg = [];
+  if (r.added.length) msg.push(`Added ${r.added.map((x) => `"${x.name}"`).join(', ')} and put ${r.added.length === 1 ? 'it' : 'them'} in today's queue.`);
+  if ((r.toMedia || []).length) msg.push(`${r.toMedia.length} photo or video file${r.toMedia.length === 1 ? '' : 's'} went to the Media tab and the queue.`);
+  if (r.errors.length) msg.push(...r.errors);
+  $('fMsg').hidden = !msg.length; $('fMsg').textContent = msg.join(' ');
+  $('fMsg').classList.toggle('err', !!r.errors.length && !r.added.length);
+  if (r.added.length === 1) openSong(docItem(docById(r.added[0].id)));
+}
+$('fDrop').onclick = () => addDocs();
+$('fDrop').ondragover = (e) => { e.preventDefault(); $('fDrop').classList.add('over'); };
+$('fDrop').ondragleave = () => $('fDrop').classList.remove('over');
+$('fDrop').ondrop = (e) => {
+  e.preventDefault(); $('fDrop').classList.remove('over');
+  const paths = [...e.dataTransfer.files].map((f) => window.gh.pathFor(f)).filter(Boolean);
+  if (paths.length) addDocs(paths);
+};
+window.gh.on('doc-progress', (p) => {
+  if (!p) return;
+  $('fMsg').hidden = false; $('fMsg').classList.remove('err');
+  $('fMsg').textContent = p.of ? `Getting "${p.name}" ready: page ${p.page} of ${p.of}…` : `Opening "${p.name}"… A big PowerPoint can take a minute.`;
+});
+const filesClick = (e) => {
+  const q = e.target.closest('[data-q]');
+  if (q) { e.stopPropagation(); toggleQueue(q.dataset.q); return; }
+  const more = e.target.closest('[data-fmore]');
+  if (more) { e.stopPropagation(); showMenu(mediaLib.items.find((i) => i.id === more.dataset.fmore), { x: e.clientX, y: e.clientY }); return; }
+  const li = e.target.closest('[data-fid]'); if (li) useItem(mediaLib.items.find((i) => i.id === li.dataset.fid));
+};
+const filesMenu = (e) => { const li = e.target.closest('[data-fid]'); if (!li) return; e.preventDefault(); showMenu(mediaLib.items.find((i) => i.id === li.dataset.fid), { x: e.clientX, y: e.clientY }); };
+['cvList', 'docList'].forEach((id) => { $(id).addEventListener('click', filesClick); $(id).addEventListener('contextmenu', filesMenu); });
 
 /* ---------------- logo ---------------- */
 
@@ -1705,7 +1929,7 @@ $('spCancel').onclick = () => $('stopPick').close();
 $('spGrid').onclick = async (e) => { const b = e.target.closest('[data-sp]'); if (!b) return; cfg = await window.gh.invoke('set-config', { stopMedia: { id: b.dataset.sp } }); $('stopPick').close(); drawStopPick(); toast('Saved. This shows after Stop presenting.'); };
 $('stopSound').onchange = async () => { cfg = await window.gh.invoke('set-config', { stopSound: $('stopSound').checked }); };
 $('btnSync').onclick = () => sync(false);
-$('service').onchange = () => { serviceId = $('service').value; drawSet(); if (song) openSong(song); };
+$('service').onchange = () => { serviceId = $('service').value; setEditing = false; drawSet(); drawQueue(); if (song) openSong(song); };
 
 /* ---------------- services (schedules) ---------------- */
 async function saveService(sv) {
@@ -1760,10 +1984,15 @@ $('svcDelete').onclick = async () => {
   } catch (e) { $('svcErr').textContent = errText(e); }
 };
 $('setList').addEventListener('click', async (e) => {
-  const rm = e.target.closest('[data-rm]');
-  if (rm) { const list = extras().slice(); list.splice(+rm.dataset.rm, 1); await saveExtras(list); drawSet(); return; }
+  const rm = e.target.closest('[data-rmk]');
+  if (rm) { e.stopPropagation(); await removeFromSet(rm.dataset.rmk); return; }
+  const mv = e.target.closest('[data-mv]');
+  if (mv) { e.stopPropagation(); await moveInSet(mv.dataset.k, +mv.dataset.mv); return; }
+  if (setEditing) return;
   const li = e.target.closest('li'); if (li) openEntry(setEntries().find((x) => x.key === li.dataset.key));
 });
+$('setEdit').onclick = async () => { if (setEditing) { setEditing = false; await finishSetEdit(); } else setEditing = true; drawSet(); };
+$('setUnhide').onclick = async () => { await saveSvx({ hidden: [] }); drawSet(); toast('Hidden songs are back in the list.'); };
 $('itemAdd').onclick = () => { if (!song || !song.kind) return; addToService(song.entry); $('itemAdd').hidden = true; };
 $('songList').addEventListener('click', async (e) => {
   const add = e.target.closest('[data-add]');
@@ -1777,17 +2006,20 @@ $('songList').addEventListener('click', async (e) => {
 $('search').addEventListener('input', drawSongs);
 document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
-  ['set', 'songs', 'bible', 'slides', 'media'].forEach((t) => { $('tab' + t[0].toUpperCase() + t.slice(1)).hidden = b.dataset.tab !== t; });
+  ['set', 'songs', 'bible', 'slides', 'media', 'files'].forEach((t) => { $('tab' + t[0].toUpperCase() + t.slice(1)).hidden = b.dataset.tab !== t; });
   if (b.dataset.tab === 'songs') $('search').focus();
   if (b.dataset.tab === 'bible') { $('bibRef').focus(); drawBrowse(); }
 });
-$('bgs').addEventListener('click', async (e) => {
-  if (e.target.closest('#bgFromMedia')) { document.querySelector('[data-tab=media]').click(); toast('Pick a file, choose "Use as the background behind words", then Go live.'); return; }
-  const b = e.target.closest('[data-bg]'); if (!b) return;
-  const f = bgs.find((x) => x.file === b.dataset.bg);
-  cfg = await window.gh.invoke('set-config', { background: { type: f.type, file: f.file } });
-  drawBgs(); send();
+$('queue').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-qbg]');
+  if (b) { e.stopPropagation(); const x = anyMedia(b.dataset.qbg); if (x && bgId() !== x.id) setBackground(x); return; }
+  const t = e.target.closest('[data-qid]'); if (!t) return;
+  useItem(anyMedia(t.dataset.qid));
 });
+$('queue').addEventListener('contextmenu', (e) => { const t = e.target.closest('[data-qid]'); if (!t) return; e.preventDefault(); showMenu(anyMedia(t.dataset.qid), { x: e.clientX, y: e.clientY }, true); });
+$('qAdd').onclick = () => { document.querySelector('[data-tab=media]').click(); toast('Click ＋ on a photo or video to put it in the queue. Canva and files are in Canva & files.'); };
+$('qCopy').onclick = async () => { const k = $('qCopy').dataset.k; await saveQueue(((lib.services[k] || {}).queue || []).filter(anyMedia)); toast('Queue copied. Take out what you don\'t need with right-click.'); };
+$('bgNone').onclick = () => setBackground(null);
 $('transition').onchange = async () => { cfg = await window.gh.invoke('set-config', { transition: $('transition').value }); };
 $('textSize').onchange = async () => { cfg = await window.gh.invoke('set-config', { textSize: $('textSize').value }); send(); };
 $('btnMsg').onclick = () => { stageMessage = $('stageMsg').value.trim(); $('btnMsgClear').hidden = !stageMessage; send(); if (stageMessage) toast('Sent to the stage screen.'); };
@@ -1878,12 +2110,12 @@ window.addEventListener('beforeunload', () => { window.gh.invoke('clean-exit'); 
   cfg = init.config; lib = { songs: [], schedule: [], services: {}, ...init.library }; bgs = init.backgrounds; logo = init.logo; displays = init.displays;
   $('logo').src = logo; $('ver').textContent = 'Version ' + init.version;
   $('transition').value = cfg.transition || 'Fade'; $('textSize').value = cfg.textSize || 'Large';
-  if (!cfg.background || !bgs.some((b) => b.file === cfg.background.file)) { if (bgs[0]) cfg = await window.gh.invoke('set-config', { background: { type: bgs[0].type, file: bgs[0].file } }); }
+  if (!cfg.background || (cfg.background.file && !bgs.some((b) => b.file === cfg.background.file))) { if (bgs[0]) cfg = await window.gh.invoke('set-config', { background: { type: bgs[0].type, file: bgs[0].file } }); }
   bibleVersions = await window.gh.invoke('bible-versions');
   drawServices(); drawSet(); drawSongs(); drawBgs(); drawCards(); drawChips(); drawBibleVersions(); drawSlides();
   // media library, look, phones and updates
   try { mediaLib = await window.gh.invoke('media-list'); } catch (e) { /* empty library */ }
-  applyTheme(); drawMedia();
+  applyTheme(); drawMedia(); drawFiles(); drawQueue(); drawSet();
   try { phones = await window.gh.invoke('phones-info'); } catch (e) { /* server off */ }
   drawChips();
   try { drawUpdate(await window.gh.invoke('update-status')); } catch (e) { /* ignore */ }

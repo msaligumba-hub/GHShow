@@ -646,6 +646,128 @@ function parseYouTube(link) {
 }
 ipcMain.handle('media-remove', (e, { id }) => media.remove(id));
 
+/* ---------------- Canva links and files (PowerPoint, PDF, Word) ---------------- */
+
+const docs = require('./src/docs');
+// a hidden window draws PDF pages with pdf.js; pages are saved as PNG pictures
+let pdfWin = null;
+async function pdfWindow() {
+  if (pdfWin && !pdfWin.isDestroyed()) return pdfWin;
+  pdfWin = new BrowserWindow({ show: false, width: 400, height: 300, webPreferences: { contextIsolation: true, sandbox: true, offscreen: false } });
+  await pdfWin.loadFile(path.join(__dirname, 'renderer', 'pdfpage.html'));
+  return pdfWin;
+}
+async function renderPdf(file, outDir, progress) {
+  const w = await pdfWindow();
+  const b64 = fs.readFileSync(file).toString('base64');
+  const n = await w.webContents.executeJavaScript(`ghPdf.open(${JSON.stringify(b64)})`);
+  if (!n) throw new Error('This PDF has no pages.');
+  if (n > 300) throw new Error('This file has more than 300 pages. Save only the pages you need as a PDF.');
+  const pages = [];
+  for (let i = 1; i <= n; i++) {
+    const r = await w.webContents.executeJavaScript(`ghPdf.page(${i}, 1920, 1080)`);
+    const name = `p${String(i).padStart(3, '0')}.png`;
+    fs.writeFileSync(path.join(outDir, name), Buffer.from(r.data.split(',')[1], 'base64'));
+    pages.push({ name, w: r.w, h: r.h });
+    if (progress) progress(i, n);
+  }
+  return pages;
+}
+async function addDocFile(file) {
+  const id = media.newDocId(), out = media.docDir(id);
+  const tell = (i, n) => tellOperator('doc-progress', { name: path.basename(file), page: i, of: n });
+  tellOperator('doc-progress', { name: path.basename(file), page: 0, of: 0 });
+  try {
+    const r = await docs.convert(file, out, (f, o) => renderPdf(f, o, tell), (...a) => console.log('[docs]', ...a));
+    if (!r.pages.length) throw new Error('No slides or pages were found in this file.');
+    return media.addDoc({ id, name: path.basename(file).replace(/\.[^.]+$/, ''), src: docs.LABEL[docs.kindOf(file)], via: r.via, pages: r.pages });
+  } catch (e) {
+    try { fs.rmSync(out, { recursive: true, force: true }); } catch (x) { /* in use */ }
+    throw e;
+  } finally { tellOperator('doc-progress', null); }
+}
+ipcMain.handle('doc-add', async (e, { paths } = {}) => {
+  let files = paths;
+  if (!files) {
+    const r = await dialog.showOpenDialog(operator, { title: 'Add a PowerPoint, PDF or Word file', filters: [{ name: 'PowerPoint, PDF and Word', extensions: docs.EXTENSIONS }, { name: 'All files', extensions: ['*'] }], properties: ['openFile', 'multiSelections'] });
+    if (r.canceled || !r.filePaths.length) return null;
+    files = r.filePaths;
+  }
+  // pictures and videos dropped here go to the Media tab instead
+  const mediaFiles = files.filter((f) => require('./src/media').typeOf(f));
+  const toMedia = mediaFiles.length ? media.addFiles(mediaFiles, '') : [];
+  let result = media.list(); const added = [], errors = [];
+  for (const f of files.filter((x) => !mediaFiles.includes(x))) {
+    try { result = await addDocFile(f); added.push(...result.added); } catch (err) { errors.push(`${path.basename(f)}: ${err.message}`); }
+  }
+  return { ...media.list(), added, toMedia, errors };
+});
+// Canva: a design's view link or embed code becomes Canva's embed address, shown full screen from Canva (needs internet)
+async function parseCanva(text) {
+  let t = String(text || '').trim();
+  const src = t.match(/src=["']([^"']+)["']/i); if (src) t = src[1];
+  t = t.replace(/&amp;/g, '&');
+  if (/^https?:\/\/(www\.)?canva\.link\//i.test(t)) {
+    try { const r = await fetch(t, { redirect: 'follow' }); if (r.url) t = r.url; } catch (e) { throw new Error("Couldn't open that canva.link address. Check the internet connection, or copy the design's link from Canva's Share button."); }
+  }
+  let u; try { u = new URL(t); } catch (e) { return null; }
+  if (!/^(www\.)?canva\.com$/i.test(u.hostname)) return null;
+  const m = u.pathname.match(/^\/design\/([\w-]+)(?:\/([\w-]+))?\/(view|edit|watch)\b/i);
+  if (!m) return null;
+  return { url: `https://www.canva.com/design/${m[1]}${m[2] ? '/' + m[2] : ''}/view?embed`, edit: /edit/i.test(m[3]) };
+}
+ipcMain.handle('canva-add', async (e, { link, name }) => {
+  const c = await parseCanva(link);
+  if (!c) throw new Error('That is not a Canva design link. In Canva, open the design, click Share, then copy the link (or Share → More → Embed → copy the embed code).');
+  let title = String(name || '').trim();
+  if (!title) {
+    try { const r = await fetch('https://www.canva.com/_oembed?url=' + encodeURIComponent(c.url.replace('?embed', ''))); if (r.ok) title = (await r.json()).title || ''; } catch (err) { /* offline or no title */ }
+  }
+  return { ...media.addCanva({ url: c.url, link: String(link).trim().slice(0, 500), name: title || 'Canva design' }), wasEdit: c.edit };
+});
+// Next and Back inside a Canva design on the projector: press Canva's own arrow buttons, or send it the arrow keys
+// Next and Back inside a Canva design on the projector: press Canva's own page buttons if it shows them,
+// otherwise give the design the keyboard focus and press the arrow key (Canva's presenter follows the arrows)
+const CANVA_STEP = (dir) => `(function () {
+  var want = ${dir > 0 ? '/next/i' : '/prev|back/i'};
+  var b = Array.prototype.slice.call(document.querySelectorAll('button,[role=button]')).find(function (x) { var l = (x.getAttribute('aria-label') || '') + ' ' + (x.title || ''); return want.test(l) && /page|slide|next|prev|back/i.test(l) && !x.disabled; });
+  if (b) { b.click(); return 'button'; }
+  try { window.focus(); if (document.body) { document.body.tabIndex = -1; document.body.focus(); } } catch (e) {}
+  return 'focus';
+})()`;
+const isCanvaFrame = (f) => { try { return /(^|\.)canva\.com$/i.test(new URL(f.url).hostname) || !!(process.env.GHSHOW_CANVA_TEST && new URL(f.url).port === process.env.GHSHOW_CANVA_TEST); } catch (x) { return false; } };
+ipcMain.handle('canva-step', async (e, { dir }) => {
+  const w = outputs.projector;
+  if (!w || w.isDestroyed()) return { done: false };
+  const frames = w.webContents.mainFrame.framesInSubtree.filter(isCanvaFrame);
+  if (!frames.length) return { done: false };
+  let how = '';
+  for (const f of frames) {
+    try {
+      // the page that holds the design passes the focus into it first
+      if (f.parent) await f.parent.executeJavaScript("(function(){var f=document.querySelector('iframe');if(f)f.focus();})()");
+      how = await f.executeJavaScript(CANVA_STEP(dir > 0 ? 1 : -1));
+    } catch (x) { console.log('[canva]', x.message); }
+  }
+  if (how !== 'button') {
+    // a real arrow-key press for the focused design, through Chromium's own input (works while the operator window has the focus)
+    const dbg = w.webContents.debugger;
+    try {
+      if (!dbg.isAttached()) dbg.attach('1.3');
+      await dbg.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+      const key = dir > 0 ? 'ArrowRight' : 'ArrowLeft', vk = dir > 0 ? 39 : 37;
+      for (const type of ['rawKeyDown', 'keyUp']) await dbg.sendCommand('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk });
+      how = 'key';
+    } catch (x) {
+      console.log('[canva]', x.message);
+      const keyCode = dir > 0 ? 'Right' : 'Left';
+      w.webContents.sendInputEvent({ type: 'keyDown', keyCode }); w.webContents.sendInputEvent({ type: 'keyUp', keyCode });
+      how = 'input';
+    }
+  }
+  return { done: true, how };
+});
+
 /* ---------------- OBS, phones and the worship leader ---------------- */
 
 const online = new Set();

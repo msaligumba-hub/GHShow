@@ -77,7 +77,16 @@ Verses and slides can be added to a service with **+ Add to this service**; they
   position, shadow or outline, color and ALL CAPS — for all songs, one song, or all Bible verses.
 - **Appearance**: Dark, Dim or Light, any accent color, bigger buttons.
 - **Logo**: the church seal or any picture or short video, centered or full screen, and what the stage screen shows.
-- **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License).
+- **Keyboard shortcuts**: change any key, or use a clicker or foot pedal. Inter, Montserrat, Merriweather and Space Grotesk come built in (SIL Open Font License). PDF pages are drawn with Mozilla's pdf.js (Apache License 2.0, see renderer/vendor/pdfjs).
+
+## Today's queue, Canva and files
+
+- **Today's queue** (right side, under the previews) holds the backgrounds, videos, Canva designs and files for the service you picked (or for today if there is none). Put things in with **＋** on a tile in Media or **＋ Queue** in Canva & files; right-click a tile to move it or take it out. Click a tile to cue it in Next (a file opens its pages in the middle). **BG** on a photo or video makes it the background behind the words; **None** goes back to words on black. An empty queue offers **Use the last queue**.
+- **Media tab**: the built-in backgrounds are under *All files* and *Built-in backgrounds*. **All / Photos / Videos** and **Find by name** narrow the list (YouTube and Facebook links count as videos).
+- **Canva & files tab**:
+  - **Canva**: paste the design's link (Share → copy link, with access set to *Anyone with the link*) or its embed code (Share → More → Embed). It plays from Canva full screen, so it needs internet. After **Go live**, Space, →, the phone remote or **Next ›** go to the next page; ← or **‹ Back** go back. The OBS main-screen link shows its own copy, which does not follow Next. For a service without internet, download the design from Canva as a PDF and add it under Files instead.
+  - **PowerPoint, PDF and Word**: **+ Add a file** or drag it in. Each slide or page becomes a picture you click through like a song, on the projector, the stage screen and the OBS main-screen link (not the lower third). PowerPoint and Word files are turned into pictures with Microsoft PowerPoint or Word if the computer has them, otherwise with the free LibreOffice; without either, save the file as a PDF first. Animations and videos inside a PowerPoint don't play; for those, turn off the projector screen in GH Show and run PowerPoint itself. Files are kept in GH Show's data folder (not in the Google Drive backup, like videos).
+- **Set list → ✎ Edit list**: ↑ ↓ change the order and × takes an item out. For a GH Song Book service, a signed-in leader's change is saved to GH Song Book too, so the band sees it; anyone else's × only hides the song on this computer (**Show hidden songs** brings it back).
 
 ## Updates
 
@@ -105,7 +114,7 @@ Media tab → **▶ YouTube or Facebook link…** → paste the link (Share → 
 
 ## Built so far
 
-Everything from the plan: operator window, projector, stage screen with chords, GH Song Book sync and set lists, backgrounds and moving backgrounds, shortcuts you can change, practice mode, crash recovery, local and Google Drive backups, FreeShow import and export, Bibles (KJV, ASV, BSB, ADB built in; more with an API.Bible key), slides and countdown, media with cue-first and folders, text styles and templates, themes, logo, OBS links, phone remotes and quick messages.
+Everything from the plan: operator window, projector, stage screen with chords, GH Song Book sync and set lists, backgrounds and moving backgrounds, shortcuts you can change, practice mode, crash recovery, local and Google Drive backups, FreeShow import and export, Bibles (KJV, ASV, BSB, ADB built in; more with an API.Bible key), slides and countdown, media with cue-first, folders, filters and a day's queue, Canva designs, PowerPoint, PDF and Word files, set list editing, text styles and templates, themes, logo, OBS links, phone remotes and quick messages.
 
 ## For developers
 

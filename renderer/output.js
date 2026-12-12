@@ -56,13 +56,13 @@ function showMedia(m) {
   if (key !== mediaKey) {
     mediaKey = key;
     clearInterval(fadeT);
-    const yt = m.type === 'youtube' || m.type === 'facebook';
+    const yt = m.type === 'youtube' || m.type === 'facebook' || m.type === 'canva';
     const el = document.createElement(yt ? 'iframe' : m.type === 'video' ? 'video' : 'img');
     if (yt) {
       // GH Show's own web server hosts the player page, so YouTube sees a normal web address
       const web = new URLSearchParams(location.search).get('web') === '1';
       const base = location.protocol === 'file:' ? `http://127.0.0.1:${m.port || 5050}` : '';
-      const page = m.type === 'facebook' ? `fb.html?href=${encodeURIComponent(m.href)}` : `yt.html?v=${encodeURIComponent(m.ytId)}&start=${m.ytStart || 0}`;
+      const page = m.type === 'canva' ? `canva.html?u=${encodeURIComponent(m.url)}` : m.type === 'facebook' ? `fb.html?href=${encodeURIComponent(m.href)}` : `yt.html?v=${encodeURIComponent(m.ytId)}&start=${m.ytStart || 0}`;
       el.src = `${base}/app/web/${page}&loop=${m.loop ? 1 : 0}&state=${m.state}&mute=${web || role === 'stage' ? 1 : 0}`;
       el.allow = 'autoplay; encrypted-media'; el.setAttribute('frameborder', '0');
     } else el.src = m.url;
@@ -122,9 +122,10 @@ function showProjector(p) {
   const isBible = p.mode === 'lyrics' && p.bible, isSlide = p.mode === 'lyrics' && p.slide;
   showBible(isBible ? p.bible : null, p);
   showSlide(isSlide ? p.slide : null, p);
+  showDoc(p.mode === 'lyrics' && p.doc ? p.doc : null, p.transition === 'Cut');
   const cd = $('cd');
   if (p.countdown) { $('cdT').textContent = p.countdown; cd.hidden = false; } else cd.hidden = true;
-  const text = p.mode === 'lyrics' && !isBible && !isSlide ? (p.lines || []).join('\n') : '';
+  const text = p.mode === 'lyrics' && !isBible && !isSlide && !p.doc ? (p.lines || []).join('\n') : '';
   const cut = p.transition === 'Cut';
   const key = text + '|' + JSON.stringify(p.style || null) + p.textSize;
   if (key !== lastText) {
@@ -142,7 +143,22 @@ function showProjector(p) {
   if (qm) { m.textContent = `${qm.icon || ''}  ${qm.text}`.trim(); m.classList.toggle('top', qm.pos === 'top'); m.hidden = false; } else m.hidden = true;
 }
 
-let bibKey = '', sldKey = '';
+let bibKey = '', sldKey = '', docKey = '';
+// a page of a PowerPoint, PDF or Word file, full screen on black
+function showDoc(d, cut) {
+  const el = $('doc');
+  const key = d ? d.url : '';
+  if (key === docKey) return;
+  docKey = key;
+  el.classList.toggle('cut', !!cut);
+  if (!d) { el.classList.remove('on'); setTimeout(() => { if (!docKey) el.replaceChildren(); }, 500); return; }
+  const img = document.createElement('img'); img.alt = '';
+  const old = [...el.children];
+  img.onload = () => { requestAnimationFrame(() => img.classList.add('on')); setTimeout(() => old.forEach((o) => o.remove()), cut ? 0 : 400); };
+  img.onerror = () => img.remove();
+  img.src = d.url;
+  el.appendChild(img); el.classList.add('on');
+}
 function showBible(b, p) {
   const el = $('bib');
   const key = b ? JSON.stringify(b) + p.textSize : '';
@@ -203,6 +219,9 @@ function showStage(s) {
   const rows = $('sRows');
   rows.replaceChildren();
   rows.classList.toggle('plain', !(s.rows || []).some((r) => r.c));   // verses and slides wrap like normal text
+  const sd = $('sDoc'), showD = s.mode === 'lyrics' && s.doc;
+  sd.hidden = !showD; rows.hidden = !!showD;
+  if (showD && (!sd.firstChild || sd.firstChild.getAttribute('src') !== s.doc.url)) { const im = document.createElement('img'); im.src = s.doc.url; im.alt = ''; sd.replaceChildren(im); }
   (s.mode === 'lyrics' ? s.rows || [] : []).forEach((r) => {
     if (r.c) { const c = document.createElement('div'); c.className = 'c'; c.textContent = r.c; rows.appendChild(c); }
     if (r.w) { const w = document.createElement('div'); w.className = 'w'; w.textContent = r.w; rows.appendChild(w); }

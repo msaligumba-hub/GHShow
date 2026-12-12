@@ -18,12 +18,36 @@ class Media {
     if (!lib.media) lib.media = { folders: ['Backgrounds', 'Worship loops', 'Announcements'], items: [] };
     return lib.media;
   }
-  url(item) { return item.type === 'youtube' ? `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg` : item.type === 'facebook' ? '' : pathToFileURL(path.join(this.dir, item.file)).toString(); }
+  fileUrl(rel) { return pathToFileURL(path.join(this.dir, rel)).toString(); }
+  url(item) {
+    if (item.type === 'youtube') return `https://i.ytimg.com/vi/${item.ytId}/hqdefault.jpg`;
+    if (item.type === 'facebook') return '';
+    if (item.type === 'canva') return item.url || '';
+    if (item.type === 'doc') return item.pages && item.pages[0] ? this.fileUrl(item.pages[0].file) : '';
+    return this.fileUrl(item.file);
+  }
+  withUrls(x) { return x.type === 'doc' ? { ...x, url: this.url(x), pages: (x.pages || []).map((p) => ({ ...p, url: this.fileUrl(p.file) })) } : { ...x, url: this.url(x) }; }
   list() {
     const m = this.data();
     // forget files that were removed outside GH Show
-    m.items = m.items.filter((x) => x.type === 'youtube' || x.type === 'facebook' || fs.existsSync(path.join(this.dir, x.file)));
-    return { folders: m.folders, items: m.items.map((x) => ({ ...x, url: this.url(x) })) };
+    m.items = m.items.filter((x) => ['youtube', 'facebook', 'canva'].includes(x.type) || (x.type === 'doc' ? (x.pages || []).length && fs.existsSync(path.join(this.dir, x.pages[0].file)) : fs.existsSync(path.join(this.dir, x.file))));
+    return { folders: m.folders, items: m.items.map((x) => this.withUrls(x)) };
+  }
+  // a Canva design: nothing is downloaded; it plays from Canva when shown (needs internet)
+  addCanva({ url, link, name }) {
+    const m = this.data();
+    const item = { id: 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: 'canva', url, link, name: cleanName(name) || 'Canva design', folder: '', added: Date.now() };
+    m.items.push(item); this.saveLib();
+    return { ...this.list(), added: [item] };
+  }
+  // a PowerPoint, PDF or Word file shown as pictures, one per slide or page (kept in media\docs\<id>)
+  docDir(id) { return path.join(this.dir, 'docs', id); }
+  newDocId() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  addDoc({ id, name, src, via, pages }) {
+    const m = this.data();
+    const item = { id, type: 'doc', name: cleanName(name) || 'File', src, via, folder: '', pages: pages.map((p) => ({ file: `docs/${id}/${p.name}`, w: p.w, h: p.h })), added: Date.now() };
+    m.items.push(item); this.saveLib();
+    return { ...this.list(), added: [this.withUrls(item)] };
   }
   addFolder(name) {
     const m = this.data(); const n = cleanName(name);
@@ -41,7 +65,7 @@ class Media {
   }
   deleteFolder(name) {
     const m = this.data();
-    for (const x of m.items.filter((i) => i.folder === name)) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } }
+    for (const x of m.items.filter((i) => i.folder === name)) { if (x.file) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } } }
     m.items = m.items.filter((i) => i.folder !== name);
     m.folders = m.folders.filter((f) => f !== name);
     this.saveLib(); return this.list();
@@ -83,7 +107,11 @@ class Media {
   }
   remove(id) {
     const m = this.data(); const x = m.items.find((i) => i.id === id);
-    if (x) { if (x.file) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } } m.items = m.items.filter((i) => i.id !== id); }
+    if (x) {
+      if (x.file) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } }
+      if (x.type === 'doc') { try { fs.rmSync(this.docDir(x.id), { recursive: true, force: true }); } catch (e) { /* in use */ } }
+      m.items = m.items.filter((i) => i.id !== id);
+    }
     this.saveLib(); return this.list();
   }
   // images go into backups (videos are too big); returns [{ file, data }]

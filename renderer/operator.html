@@ -40,6 +40,7 @@
       <button role="tab" data-tab="bible" aria-selected="false">Bible</button>
       <button role="tab" data-tab="slides" aria-selected="false">Slides</button>
       <button role="tab" data-tab="media" aria-selected="false">Media</button>
+      <button role="tab" data-tab="files" aria-selected="false" title="Canva links, PowerPoint, PDF and Word files">Canva &amp; files</button>
     </nav>
     <section id="tabSet" class="tab">
       <div class="svcrow">
@@ -50,7 +51,10 @@
         <button id="svcNew" title="Make a new service schedule">+ New</button>
       </div>
       <div class="sbcard" id="sbCard"><i></i><div><b>From GH Song Book</b><small id="sbInfo">Not synced yet</small></div></div>
+      <div class="setbar"><span class="muted small" id="setCount"></span><button id="setEdit" title="Remove songs you don't need, or change the order">✎ Edit list</button></div>
+      <p id="setEditNote" class="note small" hidden></p>
       <ol id="setList" class="setlist"></ol>
+      <button id="setUnhide" class="link" hidden></button>
       <p class="muted small" id="setEmpty" hidden>No songs in this service yet. Pick songs in GH Song Book, or add them from the Songs tab.</p>
     </section>
     <section id="tabSongs" class="tab" hidden>
@@ -79,11 +83,26 @@
     <section id="tabMedia" class="tab" hidden>
       <div id="mFolders" class="mfolders"></div>
       <div class="mpath"><span class="muted">Media</span> › <b id="mFolderName">All files</b><span class="sp"></span><button id="mRename" class="link">Rename</button><button id="mDelFolder" class="link">Delete</button></div>
-      <div class="mview" role="group" aria-label="Tile size"><button data-mv="small">Small</button><button data-mv="big">Large</button></div>
+      <div class="mfilter">
+        <div class="seg mtype" id="mType" role="group" aria-label="Show"><button data-mt="all">All</button><button data-mt="image">Photos</button><button data-mt="video">Videos</button></div>
+        <div class="mview" role="group" aria-label="Tile size"><button data-mv="small">Small</button><button data-mv="big">Large</button></div>
+      </div>
+      <input id="mSearch" type="search" placeholder="Find by name" aria-label="Find media by name">
       <div id="mDrop" class="mdrop"><b id="mAddLabel">+ Add files</b><small>or drag files or a whole folder here · JPG, PNG, MP4</small></div>
       <div class="btnrow"><button id="mAdd">Add files…</button><button id="mAddFolder">Add a folder…</button><button id="mYt">▶ YouTube or Facebook link…</button></div>
       <div id="mGrid" class="mgrid"></div>
-      <p class="muted small">Click a file to cue it in Next. Nothing reaches the projector until you press Go live.</p>
+      <p class="muted small">Click a file to cue it in Next. Nothing reaches the projector until you press Go live. <b>＋</b> puts it in today's queue on the right.</p>
+    </section>
+    <section id="tabFiles" class="tab" hidden>
+      <h4 class="fhead">Canva</h4>
+      <div class="msgrow"><input id="cvLink" placeholder="Paste a Canva link or embed code" aria-label="Canva link" autocomplete="off"><button id="cvAdd" class="primary">Add</button></div>
+      <p id="cvMsg" class="muted small">In Canva: <b>Share</b> → copy the link (set it to <i>Anyone with the link</i>), or <b>Share → More → Embed</b>. It plays from Canva, so it needs internet.</p>
+      <ul id="cvList" class="songlist flist"></ul>
+      <h4 class="fhead">PowerPoint, PDF and Word</h4>
+      <div id="fDrop" class="mdrop"><b>+ Add a file</b><small>or drag it here · .pptx, .ppt, .pdf, .docx</small></div>
+      <p id="fMsg" class="muted small" hidden></p>
+      <ul id="docList" class="songlist flist"></ul>
+      <p class="muted small">Each slide or page becomes a picture you click through with Space, like a song. Animations and videos inside a PowerPoint don't play here.</p>
     </section>
     <footer class="leftfoot">
       <span id="syncText" class="muted small">—</span>
@@ -113,7 +132,7 @@
   <aside class="right">
     <div class="phead"><span class="badge live">LIVE</span><b>Projector</b><span id="liveMode" class="muted small"></span></div>
     <div class="preview" id="pvLive"><div class="pvbg"></div><div class="pvtext"></div></div>
-    <div id="mediaCtl" class="mediactl" hidden><span id="mediaName"></span><button id="mPlay">Pause</button><button id="mRestart">Restart</button></div>
+    <div id="mediaCtl" class="mediactl" hidden><span id="mediaName"></span><button id="mBack" hidden title="Previous page of the Canva design (←)">‹ Back</button><button id="mFwd" hidden title="Next page of the Canva design (Space or →)">Next ›</button><button id="mPlay">Pause</button><button id="mRestart">Restart</button></div>
     <div class="pvrow">
       <div id="nextBox">
         <div class="phead"><span class="badge next">NEXT</span><b id="nextLabel">—</b></div>
@@ -132,9 +151,11 @@
       <div class="msgrow"><button id="cueGo" class="primary">Go live ▶ <small>(Enter)</small></button><button id="cueRemove">Remove</button></div>
       <span class="muted small">Cued only. The projector hasn't changed.</span>
     </div>
-    <div class="group">
-      <b>Background</b>
-      <div id="bgs" class="bgs"></div>
+    <div class="group qgroup">
+      <div class="qhead"><b>Today's queue</b><small id="qFor" class="muted"></small><button id="qAdd" class="link" title="Pick from Media">+ Add</button></div>
+      <div id="queue" class="bgs queue"></div>
+      <div id="qEmpty" class="qempty" hidden><p class="muted small">Put the backgrounds, videos, Canva designs and files for this service here: click <b>＋</b> on them in Media or Canva &amp; files.</p><button id="qCopy" hidden></button></div>
+      <div class="bgnow"><span class="muted small">Background:</span> <b id="bgNowName">—</b><button id="bgNone" class="link" title="Words on black">None</button></div>
     </div>
     <div class="row2">
       <label class="field">Transition<select id="transition"><option>Fade</option><option>Cut</option></select></label>
