@@ -736,7 +736,12 @@ const CANVA_STEP = (dir) => `(function () {
   return 'focus';
 })()`;
 const isCanvaFrame = (f) => { try { return /(^|\.)canva\.com$/i.test(new URL(f.url).hostname) || !!(process.env.GHSHOW_CANVA_TEST && new URL(f.url).port === process.env.GHSHOW_CANVA_TEST); } catch (x) { return false; } };
-ipcMain.handle('canva-step', async (e, { dir }) => {
+ipcMain.handle('canva-step', async (e, { dir, times = 1 }) => {
+  let r = { done: false };
+  for (let i = 0; i < Math.min(Math.max(1, times | 0), 100); i++) { r = await canvaStepOnce(dir); if (!r.done) break; if (times > 1) await new Promise((ok) => setTimeout(ok, 250)); }
+  return r;
+});
+async function canvaStepOnce(dir) {
   const w = outputs.projector;
   if (!w || w.isDestroyed()) return { done: false };
   const frames = w.webContents.mainFrame.framesInSubtree.filter(isCanvaFrame);
@@ -766,6 +771,68 @@ ipcMain.handle('canva-step', async (e, { dir }) => {
     }
   }
   return { done: true, how };
+}
+
+// The operator's view of every page of a Canva design: a hidden window opens the design, steps through it
+// with the arrow key and keeps a small picture of each page. Pages that stop changing mean the end.
+const canvaBusy = new Map();
+function canvaPages(id) {
+  if (canvaBusy.has(id)) return canvaBusy.get(id);
+  const job = (async () => {
+    const item = media.data().items.find((x) => x.id === id && x.type === 'canva');
+    if (!item) throw new Error('That Canva design is no longer in GH Show.');
+    const url = process.env.GHSHOW_CANVA_TEST_URL || item.url;
+    if (!/^https:\/\/www\.canva\.com\/design\//.test(url) && !process.env.GHSHOW_CANVA_TEST_URL) throw new Error('Not a Canva design link.');
+    const dir = media.canvaDir(id), tmp = dir + '.new';
+    fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+    const w = new BrowserWindow({ show: false, width: 1280, height: 720, paintWhenInitiallyHidden: true, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, partition: 'canva-pages' } });
+    w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    w.webContents.on('will-navigate', (e) => e.preventDefault());
+    const tell = (n) => tellOperator('canva-progress', { id, page: n });
+    try {
+      tell(0);
+      await w.loadURL(url);
+      await new Promise((r) => setTimeout(r, 4000));
+      const dbg = w.webContents.debugger; dbg.attach('1.3');
+      await dbg.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+      const press = async () => { for (const type of ['rawKeyDown', 'keyUp']) await dbg.sendCommand('Input.dispatchKeyEvent', { type, key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39, nativeVirtualKeyCode: 39 }); };
+      const small = (img) => img.resize({ width: 64, height: 36, quality: 'good' }).toBitmap();
+      const differ = (a, b) => { let d = 0; for (let i = 0; i < a.length; i += 4) d += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return d / (a.length / 4) > 3; };
+      const names = []; let last = null;
+      for (let n = 1; n <= 80; n++) {
+        let img = await w.webContents.capturePage(), bm = small(img);
+        if (last && !differ(last, bm)) {   // maybe still moving to the page: look once more
+          await new Promise((r) => setTimeout(r, 1800));
+          img = await w.webContents.capturePage(); bm = small(img);
+          if (!differ(last, bm)) break;
+        }
+        const name = `p${String(n).padStart(3, '0')}.jpg`;
+        fs.writeFileSync(path.join(tmp, name), img.resize({ width: 480 }).toJPEG(80));
+        names.push(name); last = bm; tell(n);
+        await press();
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      if (!names.length) throw new Error("Couldn't see the design's pages.");
+      fs.rmSync(dir, { recursive: true, force: true }); fs.renameSync(tmp, dir);
+      return media.setCanvaPages(id, names);
+    } finally {
+      tell(null);
+      try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* gone */ }
+      if (!w.isDestroyed()) w.destroy();
+      canvaBusy.delete(id);
+    }
+  })();
+  canvaBusy.set(id, job);
+  return job;
+}
+ipcMain.handle('canva-pages', (e, { id }) => canvaPages(id));
+// Edit a design: Canva's editor opens in the computer's web browser (it cannot run inside GH Show)
+ipcMain.handle('canva-edit', (e, { id }) => {
+  const item = media.data().items.find((x) => x.id === id && x.type === 'canva');
+  const m = item && String(item.url).match(/^https:\/\/www\.canva\.com\/design\/([\w-]+)(?:\/([\w-]+))?\/view\?embed$/);
+  if (!m) throw new Error('That Canva design is no longer in GH Show.');
+  shell.openExternal(`https://www.canva.com/design/${m[1]}${m[2] ? '/' + m[2] : ''}/edit`);
+  return true;
 });
 
 /* ---------------- OBS, phones and the worship leader ---------------- */

@@ -18,7 +18,7 @@ let qmsg = null, qmTimer = null, phones = null;   // loop = before-service count
 
 /* ---------------- helpers ---------------- */
 
-function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2600); }
+function toast(t, ms) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, ms || 2600); }
 // a song edited on this computer only (not in GH Song Book) uses its local copy
 const allSongs = () => [...(lib.songs || []).map((x) => (lib.songEdits && lib.songEdits[x.id]) || x), ...(lib.localSongs || [])];
 const byId = (id) => allSongs().find((s) => s.id === id);
@@ -134,7 +134,8 @@ function send() {
   $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'canva' ? 'Canva' : liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'facebook' ? 'Facebook' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
   const cv = pm === 'media' && liveMedia && liveMedia.type === 'canva';
   $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || isOnline(liveMedia) || cv));
-  $('mPlay').hidden = $('mRestart').hidden = !!cv; $('mBack').hidden = $('mFwd').hidden = !cv;
+  $('mPlay').hidden = !!cv; $('mBack').hidden = $('mFwd').hidden = !cv;
+  $('mRestart').textContent = cv ? 'Start over' : 'Restart';
   if (pm === 'media' && liveMedia) { $('mediaName').textContent = liveMedia.name; $('mPlay').textContent = liveMedia.state === 'play' ? 'Pause' : 'Play'; }
   // the OBS lower third: lyrics only, with its own look
   const obs = cfg.obsStyle || {};
@@ -177,6 +178,7 @@ function drawPreview(el, p) {
   const t = el.querySelector('.pvtext');
   t.classList.toggle('logo', p.mode === 'logo' || p.mode === 'media' || (p.mode === 'lyrics' && !!p.doc));
   if (p.mode === 'logo') { const L = p.logo || logoObj(); t.innerHTML = L.type === 'video' ? `<video src="${L.url}" muted autoplay loop></video>` : `<img src="${L.url}" alt="">`; }
+  else if (p.mode === 'media' && p.media && p.media.type === 'canva' && canvaThumb(p.media.id)) t.innerHTML = `<img class="pvdoc" src="${canvaThumb(p.media.id)}" alt="">`;
   else if (p.mode === 'media' && p.media && (p.media.type === 'canva' || !p.media.url)) t.innerHTML = `<span class="pvweb"><b>${p.media.type === 'canva' ? 'Canva' : p.media.type === 'facebook' ? 'Facebook' : 'Online'}</b><small>${esc(p.media.name || '')}</small></span>`;
   else if (p.mode === 'lyrics' && p.doc) t.innerHTML = `<img class="pvdoc" src="${p.doc.url}" alt="">`;
   else if (p.mode === 'media' && p.media) t.innerHTML = p.media.type === 'video' ? `<video src="${p.media.url}" muted autoplay loop style="width:100%;height:100%;object-fit:contain"></video>` : `<img src="${p.media.url}" alt="" style="max-width:100%;max-height:100%">`;
@@ -221,6 +223,7 @@ function drawNext() {
 function goLive(i, fromSong) {
   const src = fromSong || song;
   if (!src) return;
+  if (src.kind === 'canva') { canvaGo(i); return; }
   const changed = src !== liveSong || mode === 'media';
   if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? S.buildSlides(src, { shift: shiftFor(src), maxLines: cfg.maxLines }) : slides; }
   if (i < 0 || i >= liveSlides.length) return;
@@ -239,6 +242,7 @@ function next() {
   if (mode === 'media') { toast('A picture or video is live. Press Esc to clear it, or click a part.'); return; }
   if (loop) { toast('The countdown is running. Click a part, or press Stop countdown, to end it.'); return; }
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
+  if (song && song.kind === 'canva') return canvaGo(0);
   if (song && song !== liveSong) return goLive(0);
   if (!liveSong) { if (song) goLive(0); return; }
   if (mode === 'clear') { mode = 'lyrics'; send(); return; }
@@ -360,6 +364,7 @@ function openSong(s) {
   const k = keyFor(s);
   $('songSub').textContent = s.kind ? s.sub || '' : [s.artist, k && 'Key ' + k].filter(Boolean).join(' · ');
   $('itemAdd').hidden = !s.kind || !s.entry || setEntries().some((e) => e.key === s.id);
+  ['cvGo', 'cvRestart', 'cvEdit', 'cvRefresh'].forEach((id) => { $(id).hidden = s.kind !== 'canva'; });
   drawTplPick();
   drawCards(); drawSet(); drawNext();
 }
@@ -510,6 +515,21 @@ $('seSave').onclick = async () => {
 function drawCards() {
   const host = $('cards');
   if (!song) { host.innerHTML = '<div class="empty">Pick a song from the set list or the Songs tab.</div>'; return; }
+  if (song.kind === 'canva') {
+    const live = canvaLive(song.media);
+    $('cvGo').textContent = live ? '↺ Start over' : '▶ Go live'; $('cvRestart').hidden = true;
+    if (!slides.length) {
+      const j = canvaJob[song.media.id];
+      host.innerHTML = `<div class="empty">${j && j.error ? `Couldn't get the pages of this design: ${esc(j.error)}<br><button class="link" data-cvretry>Try again</button><br>You can still press ▶ Go live, then Space or Next part.` : `Getting the pages of this design${j && j.page ? `: page ${j.page}` : ''}… This needs internet and takes a few seconds a page.<br>You can press ▶ Go live already.`}</div>`;
+      return;
+    }
+    host.innerHTML = slides.map((s, i) => {
+      const on = live && i === canvaPos, nx = live ? i === canvaPos + 1 : false;
+      return `<button class="card${on ? ' live' : nx ? ' next' : ''}" data-i="${i}" title="Show page ${i + 1} on the projector"><span class="h"><span class="dot" style="background:#7d2ae8"></span><b>${esc(s.label)}</b>${on ? '<span class="badge live">LIVE</span>' : nx ? '<span class="badge next">NEXT</span>' : ''}</span><span class="txt"><img class="docth" src="${s.canva.url}" alt="" loading="lazy"></span></button>`;
+    }).join('');
+    const lc = host.querySelector('.card.live'); if (lc) lc.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   if (!slides.length) { host.innerHTML = `<div class="empty">${song.kind === 'slide' ? 'This slide is empty. Edit it in the Slides tab.' : song.kind === 'doc' ? 'This file has no pages.' : 'This song has no words yet. Add them in GH Song Book.'}</div>`; return; }
   const isLive = liveSong === song;
   host.innerHTML = slides.map((s, i) => {
@@ -626,7 +646,7 @@ async function setBackground(x) {
 const KIND = { image: 'PHOTO', video: 'VIDEO', youtube: 'YOUTUBE', facebook: 'FACEBOOK', canva: 'CANVA', doc: 'FILE' };
 function thumbHtml(x) {
   if (x.type === 'video') return `<video src="${x.url}" muted preload="metadata"></video>`;
-  if (x.type === 'canva') return '<span class="cvth">Canva</span>';
+  if (x.type === 'canva') return x.pages && x.pages.length ? `<img src="${x.pages[0].url}?${x.pagesAt || ''}" alt="" loading="lazy">` : '<span class="cvth">Canva</span>';
   if (x.type === 'facebook') return '<span class="fbth">f</span>';
   return x.url ? `<img src="${x.url}" alt="" loading="lazy">` : '';
 }
@@ -634,7 +654,7 @@ function drawQueue() {
   const sv = currentService();
   $('qFor').textContent = sv ? `${sv.date} · ${sv.name || 'Service'}` : 'today';
   const items = queueIds().map(anyMedia).filter(Boolean), cur = bgId();
-  $('queue').hidden = !items.length; $('qEmpty').hidden = !!items.length;
+  $('queue').hidden = !items.length; $('qEmpty').hidden = !!items.length; $('qClear').hidden = !items.length;
   $('queue').innerHTML = items.map((x) => {
     const still = x.type === 'image' || x.type === 'video';
     const k = `doc|${x.id}`, dLive = x.type === 'doc' && mode !== 'media' && liveSong && liveSong.id === k, dOpen = x.type === 'doc' && song && song.id === k;
@@ -650,6 +670,11 @@ function drawQueue() {
   $('bgNone').hidden = !cur;
 }
 function drawBgs() { drawQueue(); }
+$('qClear').onclick = () => {
+  const n = queueIds().length; if (!n) return;
+  if (!confirm(`Take all ${n} item${n === 1 ? '' : 's'} out of today's queue? They stay in Media and Canva & files, so you can queue them again.`)) return;
+  saveQueue([]); toast("Today's queue is empty.");
+};
 function drawChips() {
   const proj = displays.find((d) => d.role === 'projector'), st = displays.find((d) => d.role === 'stage');
   const w = cfg.outputsAsWindows;
@@ -1240,6 +1265,7 @@ async function detectSounds() {
 }
 function setCue(x) {
   cue = x;
+  if (x && x.type === 'canva' && !(song && song.kind === 'canva' && song.media.id === x.id)) openCanva(x);
   $('cueBox').hidden = !x; $('nextBox').hidden = !!x;
   if (x) {
     $('cueName').textContent = x.name; $('cueSound').hidden = !x.sound;
@@ -1251,7 +1277,7 @@ function setCue(x) {
     $('cueStart').value = x.type === 'image' || isOnline(x) ? 'play' : x.sound ? 'pause' : 'loop';
     $('cueMute').hidden = isOnline(x);
     $('cueStart').hidden = x.type === 'canva';
-    $('cueYt').hidden = !isOnline(x); if (isOnline(x)) $('cueYt').textContent = x.type === 'canva' ? 'Plays from Canva, so it needs internet. After Go live, Space or Next part moves to the next page of the design, and ‹ Back goes back.' : `Plays from ${x.type === 'facebook' ? 'Facebook' : 'YouTube'}, so it needs internet. The preview here is muted; press play in it to check the video before Go live.`;
+    $('cueYt').hidden = !isOnline(x); if (isOnline(x)) $('cueYt').textContent = x.type === 'canva' ? 'Plays from Canva, so it needs internet. Its pages are in the middle: click one to show it. After Go live, Space or Next part moves to the next page, and ‹ Back goes back.' : `Plays from ${x.type === 'facebook' ? 'Facebook' : 'YouTube'}, so it needs internet. The preview here is muted; press play in it to check the video before Go live.`;
     $('cueMute').textContent = '🔇 Preview muted';
   }
   drawMedia(); drawQueue(); drawFiles();
@@ -1262,7 +1288,70 @@ function useItem(x) {
   if (x.type === 'doc') { openSong(docItem(x)); drawQueue(); return; }
   setCue(x);
 }
+/* ---------------- a Canva design's pages in the middle ---------------- */
+let canvaPos = 0;              // page of the live Canva design, counted from 0
+const canvaJob = {};           // id -> { page } while GH Show takes pictures of the pages, or { error }
+function canvaItem(x) {
+  const pages = x.pages || [];
+  return {
+    id: `canva|${x.id}`, kind: 'canva', media: x, title: x.name,
+    sub: pages.length ? `Canva design · ${pages.length} page${pages.length === 1 ? '' : 's'} · click a page to show it` : 'Canva design',
+    slides: pages.map((p, i) => ({ label: `Page ${i + 1}`, part: 'canva', lines: [], rows: [], canva: { url: p.url + '?' + (x.pagesAt || ''), n: i + 1, of: pages.length } })),
+  };
+}
+// picture of the page the live design is on, for the Projector preview (only once its pages are known)
+function canvaThumb(id) { const x = mediaLib.items.find((i) => i.id === id), pg = x && x.pages && x.pages[canvaPos]; return pg ? `${pg.url}?${x.pagesAt || ''}` : ''; }
+const canvaLive = (x) => mode === 'media' && liveMedia && liveMedia.type === 'canva' && (!x || liveMedia.id === x.id);
+function canvaPages(x, again) {
+  if (!x || canvaJob[x.id] && !canvaJob[x.id].error) return;
+  if (x.pages && !again) return;
+  canvaJob[x.id] = { page: 0 };
+  if (song && song.kind === 'canva' && song.media.id === x.id) drawCards();
+  window.gh.invoke('canva-pages', { id: x.id }).then((r) => {
+    delete canvaJob[x.id]; mediaLib = r;
+  }).catch((e) => { canvaJob[x.id] = { error: errText(e) }; }).finally(() => {
+    if (song && song.kind === 'canva' && song.media.id === x.id) { const y = mediaLib.items.find((i) => i.id === x.id); if (y) openSong(canvaItem(y)); else drawCards(); }
+    drawFiles(); drawQueue(); canvaPv();
+  });
+}
+window.gh.on('canva-progress', (p) => {
+  if (!p || !canvaJob[p.id] || p.page == null) return;
+  canvaJob[p.id].page = p.page;
+  if (song && song.kind === 'canva' && song.media.id === p.id) drawCards();
+});
+function openCanva(x) { if (!x) return; openSong(canvaItem(x)); canvaPages(x); }
+// show the design live (from its first page), then move to page i
+async function canvaGo(i) {
+  const x = song && song.kind === 'canva' ? song.media : null; if (!x) return;
+  const of = slides.length;
+  i = Math.max(0, of ? Math.min(i, of - 1) : i);
+  if (!canvaLive(x)) {
+    if (!goLiveMedia(x, 'play')) return;
+    if (!i) return;
+    toast(`Opening the design, then going to page ${i + 1}…`);
+    await new Promise((r) => setTimeout(r, 5000));
+    if (!canvaLive(x)) return;
+  }
+  const d = i - canvaPos; if (!d) return;
+  canvaPos = i; drawCards(); canvaPv();
+  try { const r = await window.gh.invoke('canva-step', { dir: d > 0 ? 1 : -1, times: Math.abs(d) }); if (!r || !r.done) toast('The Canva design is not on the projector screen.'); }
+  catch (e) { toast(errText(e)); }
+}
+function canvaPv() { if (canvaLive()) drawPreview($('pvLive'), { mode: 'media', media: liveMedia, bg: bgObj(null), logo: logoObj() }); }
+function canvaRestart() {
+  if (!canvaLive()) return;
+  liveMedia.seq = ++mediaSeq; canvaPos = 0; send(); drawCards();
+}
+$('cvGo').onclick = () => { if (song && song.kind === 'canva') { if (canvaLive(song.media)) canvaRestart(); else canvaGo(0); } };
+$('cvRestart').onclick = canvaRestart;
+$('cvEdit').onclick = () => { if (song && song.kind === 'canva') canvaEdit(song.media); };
+$('cvRefresh').onclick = () => { if (song && song.kind === 'canva') canvaPages(song.media, true); };
+async function canvaEdit(x) {
+  try { await window.gh.invoke('canva-edit', { id: x.id }); toast('Canva opened in your web browser. When you are done changing the design, press Start over to show the new version, and Refresh pages for new pictures.', 9000); }
+  catch (e) { toast(errText(e)); }
+}
 async function canvaStep(d) {
+  if (canvaLive()) { const n = song && song.kind === 'canva' && song.media.id === liveMedia.id ? slides.length : 0; canvaPos = Math.max(0, n ? Math.min(canvaPos + d, n - 1) : canvaPos + d); drawCards(); canvaPv(); }
   try { const r = await window.gh.invoke('canva-step', { dir: d }); if (!r || !r.done) toast('The Canva design is not on the projector screen.'); }
   catch (e) { toast(errText(e)); }
 }
@@ -1274,13 +1363,19 @@ function goLiveCue() {
     window.gh.invoke('set-config', patch).then((c) => { cfg = c; drawBgs(); send(); });
     setCue(null); toast('Background changed.'); return;
   }
+  if (goLiveMedia(x, how)) setCue(null);
+}
+function goLiveMedia(x, how) {
+  if (isOnline(x) && !navigator.onLine) { toast(x.type === 'canva' ? 'This computer is offline, so Canva cannot play. Download the design from Canva as a PDF and add it under Canva & files.' : 'This computer is offline, so online videos cannot play.'); return false; }
   if (loop) endLoop(true);
   stopped = false; mode = 'media';
-  if (isOnline(x) && !navigator.onLine) { toast(x.type === 'canva' ? 'This computer is offline, so Canva cannot play. Download the design from Canva as a PDF and add it under Canva & files.' : 'This computer is offline, so online videos cannot play.'); return; }
   liveMedia = { id: x.id, name: x.name, type: x.type, url: x.url, ytId: x.ytId, href: x.href, ytStart: x.start || 0, port: (phones && phones.port) || 5050, start: how, state: how === 'pause' ? 'pause' : 'play', loop: how === 'loop', seq: ++mediaSeq };
-  syncModeButtons(); setCue(null); send(); drawMedia(); drawQueue(); drawFiles();
+  if (x.type === 'canva') { canvaPos = 0; if (cue && cue.id === x.id) setCue(null); if (!(song && song.kind === 'canva' && song.media.id === x.id)) openCanva(x); }
+  syncModeButtons(); send(); drawMedia(); drawQueue(); drawFiles(); drawCards();
+  return true;
 }
 function mediaCmd(c) {
+  if (c === 'restart' && canvaLive()) { canvaRestart(); return; }
   if (mode !== 'media' || !liveMedia || liveMedia.type === 'canva' || (liveMedia.type !== 'video' && !isOnline(liveMedia))) return;
   if (c === 'toggle') liveMedia.state = liveMedia.state === 'play' ? 'pause' : 'play';
   if (c === 'restart') { liveMedia.seq = ++mediaSeq; liveMedia.restart = Date.now(); liveMedia.state = 'play'; }
@@ -1346,6 +1441,7 @@ function showMenu(x, at, fromQueue) {
     + (fromQueue && qi > 0 ? '<button data-a="ql">Move earlier in the queue</button>' : '')
     + (fromQueue && qi >= 0 && qi < queueIds().length - 1 ? '<button data-a="qr">Move later in the queue</button>' : '')
     + (x.type === 'doc' ? '<button data-a="set">Add to this service\'s set list</button>' : '')
+    + (x.type === 'canva' ? '<button data-a="cvpages">Show its pages</button><button data-a="cvedit">Edit in Canva ↗</button>' : '')
     + (still ? `<button data-a="bg">${bgId() === x.id ? '✓ The background now' : 'Use as background'}</button>` : '')
     + (still ? `<button data-a="stop">${isStop ? '✓ Shown after Stop presenting' : 'Show after Stop presenting'}</button>` : '')
     + (builtIn ? '' : `${own ? '' : '<button data-a="move">Move to folder…</button>'}<button data-a="rename">Rename…</button><button data-a="del">Remove from GH Show</button>`);
@@ -1357,6 +1453,8 @@ function showMenu(x, at, fromQueue) {
     if (a === 'q') toggleQueue(x.id);
     if (a === 'ql' || a === 'qr') { const q = queueIds().slice(), j = qi + (a === 'ql' ? -1 : 1); [q[qi], q[j]] = [q[j], q[qi]]; saveQueue(q); }
     if (a === 'set') addToService({ t: 'doc', id: x.id });
+    if (a === 'cvpages') openCanva(x);
+    if (a === 'cvedit') canvaEdit(x);
     if (a === 'bg' && bgId() !== x.id) setBackground(x);
     if (a === 'stop') {
       if (isStop) { cfg = await window.gh.invoke('set-config', { stopShows: 'logo' }); toast('Stop presenting shows the logo again.'); }
@@ -1367,7 +1465,7 @@ function showMenu(x, at, fromQueue) {
     if (a === 'rename') { const n = prompt('New name:', x.name); if (n) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { name: n } }); drawMedia(); drawFiles(); drawQueue(); drawSet(); } }
     if (a === 'del' && confirm(`Remove "${x.name}" from GH Show?${x.type === 'doc' ? ' Your original file stays where it was.' : ''}`)) {
       if (cue && cue.id === x.id) setCue(null);
-      if (song && song.id === `doc|${x.id}`) { song = null; slides = []; $('songTitle').textContent = ''; $('songSub').textContent = ''; drawCards(); }
+      if (song && (song.id === `doc|${x.id}` || song.id === `canva|${x.id}`)) { song = null; slides = []; $('songTitle').textContent = ''; $('songSub').textContent = ''; drawCards(); }
       mediaLib = await window.gh.invoke('media-remove', { id: x.id });
       if (qi >= 0) await saveQueue(queueIds().filter((q) => q !== x.id));
       drawMedia(); drawFiles(); drawQueue(); drawSet();
@@ -1388,10 +1486,10 @@ $('mGrid').oncontextmenu = (e) => { const t = e.target.closest('[data-mid]'); if
 /* ---------------- Canva & files ---------------- */
 
 function drawFiles() {
-  const row = (x, thumb, sub) => `<li data-fid="${esc(x.id)}" class="${(cue && cue.id === x.id) || (liveMedia && liveMedia.id === x.id) || (song && song.id === `doc|${x.id}`) ? 'cur' : ''}">${thumb}<span class="t"><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>
+  const row = (x, thumb, sub) => `<li data-fid="${esc(x.id)}" class="${(cue && cue.id === x.id) || (liveMedia && liveMedia.id === x.id) || (song && (song.id === `doc|${x.id}` || song.id === `canva|${x.id}`)) ? 'cur' : ''}">${thumb}<span class="t"><b>${esc(x.name)}</b><small>${esc(sub)}</small></span>
     <button class="qadd${inQueue(x.id) ? ' on' : ''}" data-q="${esc(x.id)}" title="${inQueue(x.id) ? 'In today\'s queue. Click to take it out.' : 'Put in today\'s queue'}">${inQueue(x.id) ? '✓ Queued' : '＋ Queue'}</button><button class="add" data-fmore="${esc(x.id)}" title="More" aria-label="More for ${esc(x.name)}">⋯</button></li>`;
   const cv = mediaLib.items.filter((x) => x.type === 'canva'), dc = mediaLib.items.filter((x) => x.type === 'doc');
-  $('cvList').innerHTML = cv.map((x) => row(x, '<span class="fth cvth">Canva</span>', 'Canva design · plays from the internet')).join('');
+  $('cvList').innerHTML = cv.map((x) => row(x, x.pages && x.pages.length ? `<img class="fth" src="${x.pages[0].url}?${x.pagesAt || ''}" alt="">` : '<span class="fth cvth">Canva</span>', `Canva design${x.pages ? ` · ${x.pages.length} page${x.pages.length === 1 ? '' : 's'}` : ''} · plays from the internet`)).join('');
   $('docList').innerHTML = dc.map((x) => row(x, `<img class="fth" src="${x.url}" alt="">`, docItem(x).sub)).join('');
 }
 async function addCanva() {
@@ -1820,7 +1918,10 @@ window.gh.on('backup-status', (r) => { cfg.lastBackup = r; drawBackupStatus(); i
 
 /* ---------------- events ---------------- */
 
-$('cards').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) goLive(+c.dataset.i); });
+$('cards').addEventListener('click', (e) => {
+  if (e.target.closest('[data-cvretry]') && song && song.kind === 'canva') { canvaPages(song.media, true); return; }
+  const c = e.target.closest('.card'); if (c) goLive(+c.dataset.i);
+});
 
 /* ---------------- one slide: right-click menu and double-click quick edit ---------------- */
 const songSlide = (i) => (song && !song.kind ? slides[i] : null);

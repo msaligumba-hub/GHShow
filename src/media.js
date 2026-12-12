@@ -26,7 +26,7 @@ class Media {
     if (item.type === 'doc') return item.pages && item.pages[0] ? this.fileUrl(item.pages[0].file) : '';
     return this.fileUrl(item.file);
   }
-  withUrls(x) { return x.type === 'doc' ? { ...x, url: this.url(x), pages: (x.pages || []).map((p) => ({ ...p, url: this.fileUrl(p.file) })) } : { ...x, url: this.url(x) }; }
+  withUrls(x) { return x.type === 'doc' || (x.type === 'canva' && x.pages) ? { ...x, url: this.url(x), pages: (x.pages || []).map((p) => ({ ...p, url: this.fileUrl(p.file) })) } : { ...x, url: this.url(x) }; }
   list() {
     const m = this.data();
     // forget files that were removed outside GH Show
@@ -42,6 +42,13 @@ class Media {
   }
   // a PowerPoint, PDF or Word file shown as pictures, one per slide or page (kept in media\docs\<id>)
   docDir(id) { return path.join(this.dir, 'docs', id); }
+  canvaDir(id) { return path.join(this.dir, 'canva', id); }
+  // pictures of a Canva design's pages, for the operator's slide strip (the projector still plays the design from Canva)
+  setCanvaPages(id, names) {
+    const x = this.data().items.find((i) => i.id === id && i.type === 'canva'); if (!x) return this.list();
+    x.pages = names.map((n) => ({ file: `canva/${id}/${n}` })); x.pagesAt = Date.now();
+    this.saveLib(); return this.list();
+  }
   newDocId() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   addDoc({ id, name, src, via, pages }) {
     const m = this.data();
@@ -109,7 +116,7 @@ class Media {
     const m = this.data(); const x = m.items.find((i) => i.id === id);
     if (x) {
       if (x.file) { try { fs.unlinkSync(path.join(this.dir, x.file)); } catch (e) { /* already gone */ } }
-      if (x.type === 'doc') { try { fs.rmSync(this.docDir(x.id), { recursive: true, force: true }); } catch (e) { /* in use */ } }
+      if (x.type === 'doc' || x.type === 'canva') { try { fs.rmSync(x.type === 'doc' ? this.docDir(x.id) : this.canvaDir(x.id), { recursive: true, force: true }); } catch (e) { /* in use */ } }
       m.items = m.items.filter((i) => i.id !== id);
     }
     this.saveLib(); return this.list();
