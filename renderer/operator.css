@@ -278,3 +278,13 @@ button.chip{cursor:pointer;font:inherit}
 .svcrow{display:flex;gap:6px;align-items:flex-end}.svcrow .field{flex:1;min-width:0;margin:0}.svcrow button{min-height:38px;height:38px;padding:0 10px;flex:none}
 .svcrow select{width:100%}
 .mtile .stopb{position:absolute;left:7px;top:7px;padding:0 4px;border-radius:3px;background:#e5484d;color:#fff;font-size:8px;font-weight:800;letter-spacing:.04em;z-index:1}
+
+.row3{display:grid;grid-template-columns:2fr 2fr auto;gap:10px}
+.sedit{grid-template-columns:1.25fr 1fr;align-items:start}
+#seText{width:100%;height:56vh;min-height:300px;font:13px/1.45 Consolas,"Cascadia Mono",monospace;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0e1014;color:var(--text);resize:vertical;white-space:pre;overflow:auto}
+.setools{margin:0 0 6px;align-items:center}.setools button{min-height:32px;height:32px;padding:0 10px;font-size:12px}.setools select{min-height:32px;height:32px;width:64px}
+.seprev{height:56vh;min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px}
+.seprev .c{background:var(--card);border-radius:8px;padding:8px 10px;border-left:4px solid var(--c,#888)}
+.seprev .c b{font-size:11px;display:block;margin-bottom:3px}
+.seprev .c div{font-size:12px;line-height:1.35}
+.seprev .c.long{outline:1px solid #e5a14d}

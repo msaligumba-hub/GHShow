@@ -19,7 +19,8 @@ let qmsg = null, qmTimer = null, phones = null;   // loop = before-service count
 /* ---------------- helpers ---------------- */
 
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; }, 2600); }
-const allSongs = () => [...(lib.songs || []), ...(lib.localSongs || [])];
+// a song edited on this computer only (not in GH Song Book) uses its local copy
+const allSongs = () => [...(lib.songs || []).map((x) => (lib.songEdits && lib.songEdits[x.id]) || x), ...(lib.localSongs || [])];
 const byId = (id) => allSongs().find((s) => s.id === id);
 function ago(t) {
   if (!t) return 'never';
@@ -104,6 +105,8 @@ function send() {
   };
   drawPreview($('pvLive'), projector);
   $('btnStop').classList.toggle('on', stopped);
+  $('btnStop').textContent = stopped ? '▶ Resume' : '■ Stop presenting';
+  $('btnStop').title = stopped ? 'Bring back what was showing (Shift+Esc)' : 'Shift+Esc';
   $('liveMode').textContent = stopped ? 'Stopped' : ({ lyrics: '', clear: 'Text cleared', black: 'Black screen', logo: 'Logo', media: liveMedia && liveMedia.type === 'youtube' ? 'YouTube' : liveMedia && liveMedia.type === 'facebook' ? 'Facebook' : liveMedia && liveMedia.type === 'video' ? 'Video' : 'Picture' }[projector.mode] || '');
   $('mediaCtl').hidden = !(pm === 'media' && liveMedia && (liveMedia.type === 'video' || isOnline(liveMedia)));
   if (pm === 'media' && liveMedia) { $('mediaName').textContent = liveMedia.name; $('mPlay').textContent = liveMedia.state === 'play' ? 'Pause' : 'Play'; }
@@ -170,7 +173,7 @@ function goLive(i, fromSong) {
   liveIdx = i;
   if (loop) endLoop(true);
   if (mode === 'media') { mode = 'lyrics'; liveMedia = null; drawMedia(); }
-  if (stopped) { stopped = false; mode = 'lyrics'; syncModeButtons(); }
+  if (stopped) { stopped = false; resumeState = null; mode = 'lyrics'; syncModeButtons(); }
   if (mode === 'clear') mode = 'lyrics';
   send(); drawCards(); drawSet();
   const b = liveSlides[i] && liveSlides[i].bible;
@@ -231,8 +234,11 @@ function stopItem() {
   const id = cfg.stopMedia && cfg.stopMedia.id;
   return id ? [...builtInMedia(), ...mediaLib.items].find((x) => x.id === id && (x.type === 'image' || x.type === 'video')) : null;
 }
+let resumeState = null;   // what was on the screens before Stop presenting, for Resume
 function stopPresenting() {
+  if (stopped) return resumePresenting();
   // everything ends: words, videos, the countdown and messages
+  resumeState = liveSong || (liveMedia && !liveMedia.stopScreen) ? { liveSong, liveSlides, liveIdx, mode: mode === 'black' || mode === 'logo' ? 'lyrics' : mode, liveMedia: liveMedia && !liveMedia.stopScreen ? { ...liveMedia, state: 'pause' } : null } : null;
   liveSong = null; liveSlides = []; liveIdx = -1;
   stopped = true;
   if (loop) endLoop(true);
@@ -248,7 +254,19 @@ function stopPresenting() {
   drawMedia();
   beforeBlack = beforeLogo = 'clear';
   syncModeButtons(); send(); drawCards(); drawSet();
-  toast('Stopped presenting. Click any part to start again.');
+  toast(resumeState ? 'Stopped presenting. Press Resume to bring it back.' : 'Stopped presenting.');
+}
+// bring back exactly what was showing before Stop presenting (a video comes back paused)
+function resumePresenting() {
+  const r = resumeState; stopped = false;
+  if (r) {
+    liveSong = r.liveSong; liveSlides = r.liveSlides; liveIdx = r.liveIdx;
+    liveMedia = r.liveMedia ? { ...r.liveMedia, seq: ++mediaSeq } : null;
+    mode = r.mode === 'media' && !liveMedia ? 'lyrics' : r.mode;
+    if (liveSong && song !== liveSong && liveSong.id) { const s = liveSong.kind ? liveSong : byId(liveSong.id); if (s) openSong(s); }
+  } else { liveMedia = null; mode = 'clear'; }
+  resumeState = null; drawMedia(); syncModeButtons(); send(); drawCards(); drawSet();
+  toast(r ? 'Resumed.' : 'Nothing to resume. Click a part to start.');
 }
 function setMode(m) {
   if (m === 'black') { if (mode === 'black') mode = beforeBlack; else { beforeBlack = mode; mode = 'black'; } }
@@ -283,7 +301,8 @@ function openSong(s) {
 // "Template" above a song: one click gives every slide of the song that look
 function drawTplPick() {
   const ok = song && !song.kind;
-  $('tplPickRow').hidden = $('tplEdit').hidden = !ok;
+  $('tplPickRow').hidden = $('tplEdit').hidden = $('songEditBtn').hidden = !ok;
+  if (ok) $('songEditBtn').textContent = lib.songEdits && lib.songEdits[song.id] ? 'Edit song… (changed on this PC)' : 'Edit song…';
   if (!ok) return;
   const own = (cfg.songStyles || {})[song.id];
   const cur = !own ? '' : own.ref ? own.ref : '__own';
@@ -300,6 +319,66 @@ $('tplPick').onchange = async () => {
   drawTplPick(); send(); toast(v ? `"${song.title}" now uses ${v}.` : `"${song.title}" uses the default look.`);
 };
 $('tplEdit').onclick = () => openStyle(true);
+
+/* ---------------- edit a song (words, slides) ---------------- */
+let seSong = null;
+function seDraw() {
+  const max = +$('seMax').value || 4;
+  let sl = [];
+  try { sl = S.buildSlides({ key: $('seKey').value, text: $('seText').value }, { maxLines: max }); } catch (e) { /* half-typed */ }
+  $('seCount').textContent = `${sl.length} slide${sl.length === 1 ? '' : 's'}`;
+  $('sePrev').innerHTML = sl.map((x) => `<div class="c${x.lines.some((l) => l.length > 48) ? ' long' : ''}" style="--c:${S.partColor(x.part)}"><b>${esc(x.label)}</b>${x.lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`).join('') || '<p class="muted small">No words yet.</p>';
+}
+function openSongEd() {
+  if (!song || song.kind) return;
+  seSong = song;
+  $('seTitle').value = song.title || ''; $('seArtist').value = song.artist || ''; $('seKey').value = song.key || '';
+  $('seText').value = song.text || '';
+  $('seMax').value = String(cfg.maxLines || 4);
+  const local = String(song.id).startsWith('local-');
+  const sb = !local && canEditSB();
+  $('seWhere').innerHTML = local ? 'This song is on this computer only.'
+    : sb ? 'Saved to GH Song Book, so the band sees the change in the Song Book app too.'
+    : 'Saved on this computer only (only Leaders and Admins can change GH Song Book). ' + (lib.songEdits && lib.songEdits[song.id] ? '<a href="#" id="seRevert">Go back to the GH Song Book version</a>' : '');
+  $('seErr').textContent = '';
+  seDraw(); $('songEd').showModal(); $('seText').focus(); $('seText').setSelectionRange(0, 0); $('seText').scrollTop = 0;
+}
+$('songEditBtn').onclick = openSongEd;
+$('seText').oninput = seDraw; $('seKey').oninput = seDraw;
+$('seMax').onchange = async () => { cfg = await window.gh.invoke('set-config', { maxLines: +$('seMax').value }); seDraw(); };
+function seInsert(txt) {
+  const t = $('seText'), a = t.selectionStart, b = t.selectionEnd, v = t.value;
+  // put the cut at the start of the current line
+  let ls = v.lastIndexOf('\n', a - 1) + 1;
+  // keep a chord line with the words under it
+  const pe = ls - 1, ps = v.lastIndexOf('\n', pe - 1) + 1;
+  if (ls > 0 && S.isChordLine(v.slice(ps, pe)) && v.slice(ps, pe).trim()) ls = ps;
+  t.value = v.slice(0, ls) + txt + v.slice(ls); const p = ls + txt.length;
+  t.setSelectionRange(p, p); t.focus(); seDraw();
+}
+$('seSplit').onclick = () => seInsert('\n');
+$('seSection').onclick = () => { const n = (prompt('Section name (for example Verse 2, Chorus, Bridge, Tag):', 'Chorus') || '').trim(); if (n) seInsert(`\n[${n}]\n`); };
+$('seCancel').onclick = () => $('songEd').close();
+$('songEd').addEventListener('click', async (e) => {
+  if (e.target.id !== 'seRevert') return; e.preventDefault();
+  if (!confirm('Throw away the changes made on this computer and use the GH Song Book version?')) return;
+  lib = await window.gh.invoke('song-revert', seSong.id); $('songEd').close(); afterSongEdit(seSong.id); toast('Back to the GH Song Book version.');
+});
+function afterSongEdit(id) {
+  const s = byId(id); if (!s) return;
+  if (liveSong && liveSong.id === id) { liveSong = s; liveSlides = S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines }); liveIdx = Math.min(liveIdx, liveSlides.length - 1); }
+  openSong(s); drawSet(); drawSongs(); send();
+}
+$('seSave').onclick = async () => {
+  const s = { ...seSong, title: $('seTitle').value.trim() || 'Untitled', artist: $('seArtist').value.trim(), key: $('seKey').value.trim(), text: $('seText').value.replace(/\s+$/, '') + '\n' };
+  const local = String(s.id).startsWith('local-');
+  $('seErr').textContent = 'Saving…'; $('seSave').disabled = true;
+  try {
+    lib = await window.gh.invoke('song-save', { song: s, where: !local && canEditSB() ? 'songbook' : 'local' });
+    $('songEd').close(); afterSongEdit(s.id); toast(!local && canEditSB() ? 'Song saved to GH Song Book.' : 'Song saved on this computer.');
+  } catch (e) { $('seErr').textContent = errText(e); }
+  $('seSave').disabled = false;
+};
 function drawCards() {
   const host = $('cards');
   if (!song) { host.innerHTML = '<div class="empty">Pick a song from the set list or the Songs tab.</div>'; return; }
@@ -665,7 +744,7 @@ function endLoop(silent) {
   if (!loop) return;
   clearInterval(loop.timer); loop = null;
   $('loopBar').hidden = true;
-  if (!silent) stopPresenting();
+  if (!silent && !stopped) stopPresenting();
 }
 $('btnLoop').onclick = openLoop;
 $('lpCancel').onclick = () => $('loopDlg').close();
@@ -1029,7 +1108,7 @@ function showMenu(x, at) {
     if (a === 'stop') {
       if (isStop) { cfg = await window.gh.invoke('set-config', { stopShows: 'logo' }); toast('Stop presenting shows the logo again.'); }
       else { cfg = await window.gh.invoke('set-config', { stopShows: 'media', stopMedia: { id: x.id } }); toast(`"${x.name}" shows when you press Stop presenting.`); }
-      drawMedia(); if (stopped) stopPresenting();
+      drawMedia(); if (stopped) { const r = resumeState; stopped = false; stopPresenting(); resumeState = r; }
     }
     if (a === 'move') { const f = prompt(`Move "${x.name}" to which folder?\n${mediaLib.folders.join(', ')}`, x.folder); if (f) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { folder: f.trim() } }); drawMedia(); } }
     if (a === 'rename') { const n = prompt('New name:', x.name); if (n) { mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { name: n } }); drawMedia(); } }
@@ -1580,7 +1659,7 @@ const ACTIONS = [
   ['JUMP TO A PART', 'ending', 'Ending', ['E'], () => jumpToPart((n) => /^(ending|outro)/i.test(n), 'Ending')],
   ['JUMP TO A PART', 'intro', 'Intro', ['I'], () => jumpToPart((n) => /^intro/i.test(n), 'Intro')],
   ['SCREEN', 'clear', 'Clear text (keep background)', ['Escape'], () => setMode('clear')],
-  ['SCREEN', 'stop', 'Stop presenting', ['Shift+Escape'], () => stopPresenting()],
+  ['SCREEN', 'stop', 'Stop presenting / Resume', ['Shift+Escape'], () => stopPresenting()],
   ['SCREEN', 'black', 'Black screen', ['Shift+B'], () => setMode('black')],
   ['SCREEN', 'logo', 'Logo', ['L'], () => setMode('logo')],
   ['SCREEN', 'practice', 'Practice mode on or off', ['Ctrl+P'], () => setPractice(!practice)],

@@ -413,6 +413,23 @@ ipcMain.handle('import-commit', async (e, { songs, toSongBook }) => {
   saveLibrary();
   return library;
 });
+// edit one song: into GH Song Book for Leaders and Admins, otherwise a copy kept on this computer
+ipcMain.handle('song-save', async (e, { song, where }) => {
+  const s = { id: String(song.id), title: String(song.title || 'Untitled').slice(0, 120), artist: String(song.artist || '').slice(0, 120), key: String(song.key || '').slice(0, 8), text: String(song.text || '') };
+  if (s.id.startsWith('local-')) {
+    library.localSongs = (library.localSongs || []).map((x) => (x.id === s.id ? s : x));
+  } else if (where === 'songbook') {
+    if (!canEditSB()) throw new Error('Only Leaders and Admins can change songs in GH Song Book.');
+    await songbook.post(config.songbookUrl, config.token, { action: 'save', song: s });
+    library.songs = (library.songs || []).map((x) => (x.id === s.id ? s : x));
+    if (library.songEdits) delete library.songEdits[s.id];
+  } else {
+    library.songEdits = { ...(library.songEdits || {}), [s.id]: s };
+  }
+  saveLibrary();
+  return library;
+});
+ipcMain.handle('song-revert', (e, id) => { if (library.songEdits) delete library.songEdits[id]; saveLibrary(); return library; });
 ipcMain.handle('export', async (e, { format, ids, withChords, name }) => {
   const all = [...(library.songs || []), ...(library.localSongs || [])];
   const songs = ids.map((id) => all.find((s) => s.id === id)).filter(Boolean);
