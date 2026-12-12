@@ -112,9 +112,15 @@
     <div class="phead"><span class="badge live">LIVE</span><b>Projector</b><span id="liveMode" class="muted small"></span></div>
     <div class="preview" id="pvLive"><div class="pvbg"></div><div class="pvtext"></div></div>
     <div id="mediaCtl" class="mediactl" hidden><span id="mediaName"></span><button id="mPlay">Pause</button><button id="mRestart">Restart</button></div>
-    <div id="nextBox">
-      <div class="phead"><span class="badge next">NEXT</span><b id="nextLabel">—</b></div>
-      <div class="preview dim" id="pvNext"><div class="pvbg"></div><div class="pvtext"></div></div>
+    <div class="pvrow">
+      <div id="nextBox">
+        <div class="phead"><span class="badge next">NEXT</span><b id="nextLabel">—</b></div>
+        <div class="preview dim" id="pvNext"><div class="pvbg"></div><div class="pvtext"></div></div>
+      </div>
+      <div id="obsBox" title="What the OBS lower third shows on the livestream">
+        <div class="phead"><span class="badge obs">OBS</span><b>Lower third</b></div>
+        <div class="preview obsmini" id="pvObs"><div class="obband" id="pvObsBand"></div><div class="obmsg" id="pvObsMsg"></div></div>
+      </div>
     </div>
     <div id="cueBox" class="cuebox" hidden>
       <div class="phead"><span class="badge next">NEXT · CUED</span><b id="cueName"></b><span id="cueSound" class="sound" hidden>🔊 Has sound</span></div>
@@ -452,7 +458,7 @@
   <div class="row3"><label class="field">Title<input id="seTitle"></label><label class="field">Artist<input id="seArtist"></label><label class="field">Key<input id="seKey" style="width:80px"></label></div>
   <div class="grid2 sedit">
     <div>
-      <div class="btnrow setools"><button id="seSplit" title="Start a new slide at the cursor">✂ Split slide here</button><button id="seSection" title="Add a section header at the cursor">+ Section</button><label class="field inl">Lines per slide <select id="seMax"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label></div>
+      <div class="btnrow setools"><label class="check" title="Hide the chord lines while you edit the words"><input type="checkbox" id="seChords" checked> Show chords</label><button id="seSplit" title="Start a new slide at the cursor">✂ Split slide here</button><button id="seSection" title="Add a section header at the cursor">+ Section</button><label class="field inl">Lines per slide <select id="seMax"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label></div>
       <textarea id="seText" spellcheck="false" wrap="off"></textarea>
       <p class="muted small">An <b>empty line</b> starts a new slide. <b>[Chorus]</b> on its own line starts a section. Chord lines go above the words they belong to. The first line <b>order: Verse 1, Chorus, …</b> sets the song order.</p>
     </div>
@@ -463,6 +469,22 @@
   </div>
   <p class="muted small" id="seWhere"></p>
   <p class="err" id="seErr"></p>
+</dialog>
+
+<dialog id="slEd">
+  <div class="dlghead"><h2 id="slEdTitle">Edit slide</h2><div class="btnrow" style="margin:0"><button id="slEdCancel">Cancel</button><button id="slEdSave" class="primary">Save</button></div></div>
+  <textarea id="slEdText" spellcheck="true" rows="6"></textarea>
+  <p class="muted small">Just the words; chords stay where they are. One line per projector line. An empty line splits this slide in two.</p>
+  <p class="muted small" id="slEdWhere"></p>
+  <p class="err" id="slEdErr"></p>
+</dialog>
+
+<dialog id="partDlg">
+  <div class="dlghead"><h2 id="partTitle">Copy to another part</h2><button id="partCancel">Cancel</button></div>
+  <p class="muted small" id="partHint"></p>
+  <div class="partbtns" id="partBtns"></div>
+  <label class="field">Or type a part name<input id="partName" placeholder="e.g. Tag, Chorus 2, Ending" autocomplete="off"></label>
+  <div class="btnrow"><button id="partOk" class="primary">OK</button></div>
 </dialog>
 
 <dialog id="quickDlg">

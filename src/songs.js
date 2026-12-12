@@ -68,14 +68,16 @@ const META = /^\s*(tempo|bpm|time|link)\s*:/i;
 function parseSong(text) {
   const secs = {}, list = [];
   let order = null, s = null;
-  for (const raw of String(text || '').replace(/\r/g, '').split('\n')) {
+  const all = String(text || '').replace(/\r/g, '').split('\n');
+  for (let ln = 0; ln < all.length; ln++) {
+    const raw = all[ln];
     const h = raw.match(/^\s*\[(.+?)\]\s*$/);
     const o = raw.match(/^\s*order\s*:\s*(.+)$/i);
     if (o) { order = o[1].split(',').map((x) => x.trim()).filter(Boolean); continue; }
     if (META.test(raw)) continue;
-    if (h) { s = { name: h[1].trim(), lines: [] }; secs[s.name.toLowerCase()] = s; list.push(s); continue; }
-    if (!s) { if (!raw.trim()) continue; s = { name: 'Song', lines: [] }; secs.song = s; list.push(s); }
-    s.lines.push(raw.replace(/\s+$/, ''));
+    if (h) { s = { name: h[1].trim(), lines: [], lns: [], head: ln }; secs[s.name.toLowerCase()] = s; list.push(s); continue; }
+    if (!s) { if (!raw.trim()) continue; s = { name: 'Song', lines: [], lns: [], head: -1 }; secs.song = s; list.push(s); }
+    s.lines.push(raw.replace(/\s+$/, '')); s.lns.push(ln);
   }
   for (const x of list) {
     const pages = [[]], L = x.lines;
@@ -84,9 +86,9 @@ function parseSong(text) {
       if (!l.trim()) { if (pages[pages.length - 1].length) pages.push([]); continue; }
       if (isChordLine(l)) {
         const nxt = L[i + 1];
-        if (nxt !== undefined && nxt.trim() && !isChordLine(nxt) && !/^\s*\[/.test(nxt)) { pages[pages.length - 1].push({ c: l, w: nxt }); i++; }
-        else pages[pages.length - 1].push({ c: l, w: '' });
-      } else pages[pages.length - 1].push({ c: '', w: l });
+        if (nxt !== undefined && nxt.trim() && !isChordLine(nxt) && !/^\s*\[/.test(nxt)) { pages[pages.length - 1].push({ c: l, w: nxt, a: x.lns[i], b: x.lns[i + 1] }); i++; }
+        else pages[pages.length - 1].push({ c: l, w: '', a: x.lns[i], b: x.lns[i] });
+      } else pages[pages.length - 1].push({ c: '', w: l, a: x.lns[i], b: x.lns[i] });
     }
     if (!pages[pages.length - 1].length) pages.pop();
     x.pages = pages;
@@ -126,7 +128,7 @@ function buildSlides(song, opts = {}) {
   const max = opts.maxLines || 4;
   const shift = opts.shift || 0;
   const flats = usesFlats(song.key, shift);
-  const { flow } = parseSong(song.text);
+  const { flow, sections } = parseSong(song.text);
   const slides = [];
   flow.forEach((sec, si) => {
     if (!sec.hasWords) return;
@@ -141,6 +143,8 @@ function buildSlides(song, opts = {}) {
         key: pi === 0 ? partKey(sec.name) : '',
         lines: rows.filter((r) => r.w.trim()).map((r) => r.w.trim()),
         rows: rows.map((r) => ({ c: transposeLine(r.c, shift, flats), w: r.w })),
+        // where this slide's lines are in the song text, for editing one slide
+        sec: sections.indexOf(sec), range: [rows[0].a, rows[rows.length - 1].b],
       });
     });
   });
@@ -156,8 +160,78 @@ function partColor(name) {
   return '#94a3b8';
 }
 
+/* ---- editing a song's text (used by Edit song and the slide menu) ---- */
+const splitLines = (t) => String(t || '').replace(/\r/g, '').split('\n');
+// lyrics without chord lines; chords are kept aside and put back by mergeLyrics
+function lyricsOnly(text) { return splitLines(text).filter((l) => !(l.trim() && isChordLine(l))).join('\n'); }
+// put edited lyrics back under their chords: unchanged lines keep their chords, changed lines keep
+// the chords of the line they replaced, new lines get none, removed lines take their chords with them
+function mergeLyrics(text, edited) {
+  const L = splitLines(text), units = []; let pend = [];
+  for (const l of L) { if (l.trim() && isChordLine(l)) pend.push(l); else { units.push({ ch: pend, l }); pend = []; } }
+  const tail = pend, E = splitLines(edited), O = units.map((u) => u.l), n = O.length, m = E.length;
+  const dp = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = O[i] === E[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  const flush = (oi, oe, ej, ee) => {   // a changed block: pair lines up in order
+    for (let k = 0; k < Math.max(oe - oi, ee - ej); k++) {
+      if (ej + k < ee) { if (oi + k < oe) out.push(...units[oi + k].ch); out.push(E[ej + k]); }
+    }
+  };
+  while (i < n || j < m) {
+    if (i < n && j < m && O[i] === E[j]) { out.push(...units[i].ch, E[j]); i++; j++; continue; }
+    let i2 = i, j2 = j;
+    while ((i2 < n || j2 < m) && !(i2 < n && j2 < m && O[i2] === E[j2] && dp[i2][j2] === dp[i][j])) {
+      if (j2 >= m || (i2 < n && dp[i2 + 1][j2] >= dp[i2][j2 + 1])) i2++; else j2++;
+    }
+    flush(i, i2, j, j2); i = i2; j = j2;
+  }
+  out.push(...tail);
+  return out.join('\n');
+}
+function replaceLines(text, a, b, lines) { const L = splitLines(text); L.splice(a, b - a + 1, ...lines); return tidy(L).join('\n'); }
+function tidy(L) { const o = []; for (const l of L) { if (!l.trim() && o.length && !o[o.length - 1].trim()) continue; o.push(l); } while (o.length && !o[o.length - 1].trim()) o.pop(); return o; }
+// change the words of one slide
+function editSlide(text, slide, edited) {
+  const L = splitLines(text), [a, b] = slide.range;
+  return replaceLines(text, a, b, splitLines(mergeLyrics(L.slice(a, b + 1).join('\n'), edited)));
+}
+// a copy of the slide right after it, in the same part
+function duplicateSlide(text, slide) {
+  const L = splitLines(text), [a, b] = slide.range;
+  L.splice(b + 1, 0, '', ...L.slice(a, b + 1));
+  return tidy(L).join('\n');
+}
+function deleteSlide(text, slide) { return replaceLines(text, slide.range[0], slide.range[1], []); }
+// copy (keep = true) or move the slide into another part; a new part goes right after the current one
+function slideToPart(text, slide, name, keep) {
+  name = String(name || '').trim(); if (!name) return text;
+  let L = splitLines(text); const [a, b] = slide.range; const lines = L.slice(a, b + 1);
+  const p0 = parseSong(text), cur = p0.sections[slide.sec];
+  if (!keep) { L.splice(a, b - a + 1); L = tidy(L); }
+  let t = L.join('\n'); const p = parseSong(t);
+  const target = p.sections.find((x) => x.name.toLowerCase() === name.toLowerCase());
+  const endOf = (sec) => { const i = p.sections.indexOf(sec), nx = p.sections[i + 1]; return nx ? nx.head - 1 : L.length - 1; };
+  const gap = (i) => (L[i] !== undefined && L[i].trim() ? [''] : []);   // keep a blank line before the next part
+  if (target) { const e = endOf(target); L.splice(e + 1, 0, '', ...lines, ...gap(e + 1)); return tidy(L).join('\n'); }
+  const after = cur ? p.sections.find((x) => x.name === cur.name) : null;
+  const at = after ? endOf(after) + 1 : L.length;
+  L.splice(at, 0, '', `[${name}]`, ...lines, ...gap(at));
+  // keep the song order: the new part plays right after the current one
+  const oi = L.findIndex((l) => /^\s*order\s*:/i.test(l));
+  if (oi >= 0 && cur) {
+    const names = L[oi].replace(/^\s*order\s*:\s*/i, '').split(',').map((x) => x.trim()).filter(Boolean);
+    let seen = -1, pos = -1;
+    names.forEach((n, k) => { if (p0.sections.some((x) => x.name.toLowerCase() === n.toLowerCase())) { seen++; if (seen === slide.occurrence) pos = k; } });
+    if (pos < 0) pos = names.findIndex((n) => n.toLowerCase() === cur.name.toLowerCase());
+    names.splice(pos + 1, 0, name);
+    L[oi] = 'order: ' + names.join(', ');
+  }
+  return tidy(L).join('\n');
+}
+
 const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const api = { isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
+const api = { lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') window.GHSongs = api;

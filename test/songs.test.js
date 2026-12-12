@@ -52,3 +52,41 @@ for (const f of ['/home/claude/import/GH-SongBook-import.json', '/home/claude/fs
   console.log(`${f.split('/').pop()}: ${songs.length} songs → ${n} slides, ${empty.length} with no words ${empty.slice(0, 5).join(', ')}`);
 }
 console.log('songs.test.js: all checks passed');
+
+// ---- editing one slide ----
+{
+  const t = `order: Verse 1, Chorus, Verse 2
+[Verse 1]
+G           C
+Line one
+D
+Line two
+[Chorus]
+C   G
+Chorus one
+Chorus two
+[Verse 2]
+Verse two`;
+  const sl = S.buildSlides({ key: 'G', text: t }, { maxLines: 4 });
+  // lyrics only and merging back keeps chords
+  assert.ok(!S.lyricsOnly(t).includes('G           C'));
+  assert.strictEqual(S.mergeLyrics(t, S.lyricsOnly(t)), t);
+  const m = S.mergeLyrics('G  C\nLine one\nD\nLine two', 'Line one\nLine 2 changed\nNew line');
+  assert.strictEqual(m, 'G  C\nLine one\nD\nLine 2 changed\nNew line');
+  // edit a slide's words
+  const e1 = S.editSlide(t, sl[0], 'Line one\nLine two fixed');
+  assert.ok(e1.includes('D\nLine two fixed'));
+  // duplicate: verse 1 becomes two pages
+  const d = S.buildSlides({ text: S.duplicateSlide(t, sl[0]) }, { maxLines: 4 });
+  assert.deepStrictEqual(d.map((x) => x.label), ['Verse 1', 'Verse 1 · 2', 'Chorus', 'Verse 2']);
+  // copy the chorus as a new part "Tag", played after the chorus
+  const tg = S.slideToPart(t, sl[1], 'Tag', true);
+  assert.ok(/order: Verse 1, Chorus, Tag, Verse 2/.test(tg), tg);
+  assert.deepStrictEqual(S.buildSlides({ text: tg }, { maxLines: 4 }).map((x) => x.label), ['Verse 1', 'Chorus', 'Tag', 'Verse 2']);
+  // move verse 2 into the chorus part (existing): verse 2 section empties out
+  const mv = S.slideToPart(t, sl[2], 'Chorus', false);
+  assert.deepStrictEqual(S.buildSlides({ text: mv }, { maxLines: 4 }).map((x) => x.label), ['Verse 1', 'Chorus', 'Chorus · 2']);
+  // delete
+  assert.deepStrictEqual(S.buildSlides({ text: S.deleteSlide(t, sl[1]) }, { maxLines: 4 }).map((x) => x.label), ['Verse 1', 'Verse 2']);
+  console.log('slide editing: all checks passed');
+}

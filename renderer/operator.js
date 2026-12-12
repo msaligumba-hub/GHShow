@@ -114,6 +114,7 @@ function send() {
   const obs = cfg.obsStyle || {};
   const obsOn = !!sl && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
   const broadcast = { on: obsOn, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, message: qmsg && qmsg.obs ? qmsg : null, style: obs };
+  drawObsMini(broadcast);
   if (!practice) window.gh.show({ projector, stage, broadcast, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
   drawChips();
@@ -155,6 +156,30 @@ function drawPreview(el, p) {
   else if (p.mode === 'lyrics' && p.slide) t.innerHTML = `<b class="pvh">${esc(p.slide.heading || '')}</b>` + (p.slide.details || []).map((l) => `<span>${esc(l)}</span>`).join('');
   else t.innerHTML = p.mode === 'lyrics' ? (p.lines || []).map((l) => `<span>${esc(l)}</span>`).join('') : '';
   t.classList.toggle('bible', !!(p.mode === 'lyrics' && p.bible));
+}
+// the OBS lower third, small, beside Next (same look as the OBS link)
+function drawObsMini(p) {
+  const st = { ...OB_DEF, ...(p.style || {}) }, band = $('pvObsBand'), box = $('pvObs');
+  const H = box.clientHeight || 90, px = Math.max(5, (st.px / 1080) * H);
+  let html = '';
+  if (p.on) {
+    if (p.bible) html = (st.showRef === false ? '' : `<span style="font-size:.6em;color:#ffd39c">${esc(p.bible.ref)}</span>`) + `<span>${esc(p.bible.a.text)}</span>`;
+    else if (p.slide) html = st.showSlides === false ? '' : `<span>${esc(p.slide.heading || '')}</span>`;
+    else html = (p.lines || []).map((l) => `<span>${esc(l)}</span>`).join('');
+  }
+  band.innerHTML = html;
+  const hex = (h, a) => { const m = /^#?([\da-f]{2})([\da-f]{2})([\da-f]{2})$/i.exec(h || ''); return m ? `rgba(${parseInt(m[1], 16)},${parseInt(m[2], 16)},${parseInt(m[3], 16)},${a})` : `rgba(8,10,14,${a})`; };
+  const a = (st.bandOpacity == null ? 72 : st.bandOpacity) / 100, top = st.pos === 'Top', m = (st.margin == null ? 5 : st.margin) + '%';
+  Object.assign(band.style, {
+    fontSize: px + 'px', fontFamily: `"${st.font}", Inter, sans-serif`, fontWeight: { Regular: 500, Bold: 700, Extra: 900 }[st.weight] || 700,
+    color: st.color, textTransform: st.caps ? 'uppercase' : 'none',
+    background: st.band === 'None' ? 'transparent' : st.band === 'Fade' ? `linear-gradient(to ${top ? 'bottom' : 'top'}, ${hex(st.bandColor, a)}, ${hex(st.bandColor, 0)})` : hex(st.bandColor, a),
+    left: st.full || st.band === 'Fade' ? '0' : '4%', right: st.full || st.band === 'Fade' ? '0' : '4%',
+    top: top ? (st.full || st.band === 'Fade' ? '0' : m) : 'auto', bottom: top ? 'auto' : (st.full || st.band === 'Fade' ? '0' : m),
+    alignItems: { Left: 'flex-start', Center: 'center', Right: 'flex-end' }[st.align] || 'center', textAlign: (st.align || 'Center').toLowerCase(),
+    textShadow: st.band === 'None' || st.band === 'Fade' ? '0 1px 2px rgba(0,0,0,.9)' : 'none',
+  });
+  $('pvObsMsg').textContent = p.message ? `${p.message.icon || ''} ${p.message.text}`.trim() : '';
 }
 function drawNext() {
   const nx = liveSlides[liveIdx + 1];
@@ -322,10 +347,13 @@ $('tplEdit').onclick = () => openStyle(true);
 
 /* ---------------- edit a song (words, slides) ---------------- */
 let seSong = null;
+// the full text (with chords) behind the editor, even while chords are hidden
+let seBase = '';
+const seFull = () => ($('seChords').checked ? $('seText').value : S.mergeLyrics(seBase, $('seText').value));
 function seDraw() {
   const max = +$('seMax').value || 4;
   let sl = [];
-  try { sl = S.buildSlides({ key: $('seKey').value, text: $('seText').value }, { maxLines: max }); } catch (e) { /* half-typed */ }
+  try { sl = S.buildSlides({ key: $('seKey').value, text: seFull() }, { maxLines: max }); } catch (e) { /* half-typed */ }
   $('seCount').textContent = `${sl.length} slide${sl.length === 1 ? '' : 's'}`;
   $('sePrev').innerHTML = sl.map((x) => `<div class="c${x.lines.some((l) => l.length > 48) ? ' long' : ''}" style="--c:${S.partColor(x.part)}"><b>${esc(x.label)}</b>${x.lines.map((l) => `<div>${esc(l)}</div>`).join('')}</div>`).join('') || '<p class="muted small">No words yet.</p>';
 }
@@ -333,7 +361,8 @@ function openSongEd() {
   if (!song || song.kind) return;
   seSong = song;
   $('seTitle').value = song.title || ''; $('seArtist').value = song.artist || ''; $('seKey').value = song.key || '';
-  $('seText').value = song.text || '';
+  $('seText').value = song.text || ''; seBase = song.text || ''; $('seChords').checked = cfg.editChords !== false;
+  if (!$('seChords').checked) $('seText').value = S.lyricsOnly(seBase);
   $('seMax').value = String(cfg.maxLines || 4);
   const local = String(song.id).startsWith('local-');
   const sb = !local && canEditSB();
@@ -345,6 +374,12 @@ function openSongEd() {
 }
 $('songEditBtn').onclick = openSongEd;
 $('seText').oninput = seDraw; $('seKey').oninput = seDraw;
+$('seChords').onchange = async () => {
+  if ($('seChords').checked) $('seText').value = S.mergeLyrics(seBase, $('seText').value);
+  else { seBase = $('seText').value; $('seText').value = S.lyricsOnly(seBase); }
+  $('seSplit').title = 'Start a new slide at the cursor';
+  cfg = await window.gh.invoke('set-config', { editChords: $('seChords').checked }); seDraw();
+};
 $('seMax').onchange = async () => { cfg = await window.gh.invoke('set-config', { maxLines: +$('seMax').value }); seDraw(); };
 function seInsert(txt) {
   const t = $('seText'), a = t.selectionStart, b = t.selectionEnd, v = t.value;
@@ -352,7 +387,7 @@ function seInsert(txt) {
   let ls = v.lastIndexOf('\n', a - 1) + 1;
   // keep a chord line with the words under it
   const pe = ls - 1, ps = v.lastIndexOf('\n', pe - 1) + 1;
-  if (ls > 0 && S.isChordLine(v.slice(ps, pe)) && v.slice(ps, pe).trim()) ls = ps;
+  if (ls > 0 && $('seChords').checked && S.isChordLine(v.slice(ps, pe)) && v.slice(ps, pe).trim()) ls = ps;
   t.value = v.slice(0, ls) + txt + v.slice(ls); const p = ls + txt.length;
   t.setSelectionRange(p, p); t.focus(); seDraw();
 }
@@ -370,7 +405,7 @@ function afterSongEdit(id) {
   openSong(s); drawSet(); drawSongs(); send();
 }
 $('seSave').onclick = async () => {
-  const s = { ...seSong, title: $('seTitle').value.trim() || 'Untitled', artist: $('seArtist').value.trim(), key: $('seKey').value.trim(), text: $('seText').value.replace(/\s+$/, '') + '\n' };
+  const s = { ...seSong, title: $('seTitle').value.trim() || 'Untitled', artist: $('seArtist').value.trim(), key: $('seKey').value.trim(), text: seFull().replace(/\s+$/, '') + '\n' };
   const local = String(s.id).startsWith('local-');
   $('seErr').textContent = 'Saving…'; $('seSave').disabled = true;
   try {
@@ -1494,6 +1529,72 @@ window.gh.on('backup-status', (r) => { cfg.lastBackup = r; drawBackupStatus(); i
 /* ---------------- events ---------------- */
 
 $('cards').addEventListener('click', (e) => { const c = e.target.closest('.card'); if (c) goLive(+c.dataset.i); });
+
+/* ---------------- one slide: right-click menu and double-click quick edit ---------------- */
+const songSlide = (i) => (song && !song.kind ? slides[i] : null);
+async function saveSongText(text, msg) {
+  const s = { ...song, text: text.replace(/\s+$/, '') + '\n' };
+  const local = String(s.id).startsWith('local-'), toSB = !local && canEditSB();
+  lib = await window.gh.invoke('song-save', { song: s, where: toSB ? 'songbook' : 'local' });
+  afterSongEdit(s.id);
+  toast((msg || 'Saved') + (toSB ? ' · saved to GH Song Book.' : ' · saved on this computer.'));
+}
+let slEdIdx = -1;
+function openSlideEdit(i) {
+  const sl = songSlide(i); if (!sl) return;
+  slEdIdx = i;
+  $('slEdTitle').textContent = `Edit ${sl.label}`;
+  $('slEdText').value = sl.rows.filter((r) => r.w.trim()).map((r) => r.w.trim()).join('\n');
+  $('slEdWhere').textContent = String(song.id).startsWith('local-') || !canEditSB() ? 'Saved on this computer.' : 'Saved to GH Song Book too.';
+  $('slEdErr').textContent = '';
+  $('slEd').showModal(); $('slEdText').focus();
+}
+$('slEdCancel').onclick = () => $('slEd').close();
+$('slEdSave').onclick = async () => {
+  const sl = songSlide(slEdIdx); if (!sl) return;
+  // keep the original spacing of lines that weren't touched
+  const orig = S.lyricsOnly(song.text.split('\n').slice(sl.range[0], sl.range[1] + 1).join('\n')).split('\n');
+  const ed = $('slEdText').value.replace(/\s+$/, '').split('\n').map((l) => { const o = orig.find((x) => x.trim() === l.trim()); return o !== undefined ? o : l; }).join('\n');
+  try { await saveSongText(S.editSlide(song.text, sl, ed), `${sl.label} changed`); $('slEd').close(); }
+  catch (e) { $('slEdErr').textContent = errText(e); }
+};
+$('cards').addEventListener('dblclick', (e) => { const c = e.target.closest('.card'); if (c && songSlide(+c.dataset.i)) { e.preventDefault(); openSlideEdit(+c.dataset.i); } });
+
+let partCb = null;
+function askPart(title, hint, cur, cb) {
+  const names = [...new Set([...S.parseSong(song.text).sections.filter((x) => x.hasWords).map((x) => x.name), 'Verse 1', 'Verse 2', 'Verse 3', 'Pre-Chorus', 'Chorus', 'Bridge', 'Tag', 'Ending'])];
+  $('partTitle').textContent = title; $('partHint').textContent = hint;
+  $('partBtns').innerHTML = names.map((n) => `<button data-part="${esc(n)}" class="${n === cur ? 'sel' : ''}">${esc(n)}</button>`).join('');
+  $('partName').value = ''; partCb = cb; $('partDlg').showModal();
+}
+$('partBtns').onclick = (e) => { const b = e.target.closest('[data-part]'); if (b) { $('partName').value = b.dataset.part; $('partBtns').querySelectorAll('button').forEach((x) => x.classList.toggle('sel', x === b)); } };
+$('partCancel').onclick = () => $('partDlg').close();
+$('partOk').onclick = async () => { const n = $('partName').value.trim(); if (!n) return; $('partDlg').close(); try { await partCb(n); } catch (e) { toast(errText(e)); } };
+$('partName').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('partOk').click(); });
+
+$('cards').addEventListener('contextmenu', (e) => {
+  const c = e.target.closest('.card'); if (!c) return;
+  const i = +c.dataset.i, sl = songSlide(i); if (!sl) return;
+  e.preventDefault();
+  document.querySelectorAll('.menu').forEach((m) => m.remove());
+  const m = document.createElement('div'); m.className = 'menu';
+  m.style.left = Math.min(e.clientX, innerWidth - 240) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 260) + 'px';
+  m.innerHTML = `<button data-a="edit">Edit words… <small class="muted">(double-click)</small></button><button data-a="dup">Duplicate slide</button><button data-a="copy">Duplicate as another part…</button><button data-a="move">Change part…</button><button data-a="song">Edit whole song…</button><button data-a="del">Delete slide</button>`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener('click', close, true); };
+  setTimeout(() => document.addEventListener('click', close, true), 0);
+  m.onclick = async (ev) => {
+    const a = (ev.target.closest('[data-a]') || {}).dataset; close(); if (!a) return;
+    try {
+      if (a.a === 'edit') openSlideEdit(i);
+      if (a.a === 'song') openSongEd();
+      if (a.a === 'dup') await saveSongText(S.duplicateSlide(song.text, sl), `${sl.label} duplicated`);
+      if (a.a === 'copy') askPart('Duplicate as another part', `A copy of "${sl.label}" goes into the part you pick. A new part plays right after ${sl.part}.`, '', (n) => saveSongText(S.slideToPart(song.text, sl, n, true), `Copied to ${n}`));
+      if (a.a === 'move') askPart('Change part', `"${sl.label}" moves into the part you pick.`, sl.part, (n) => (n === sl.part ? null : saveSongText(S.slideToPart(song.text, sl, n, false), `Moved to ${n}`)));
+      if (a.a === 'del' && confirm(`Delete the slide "${sl.label}" from this song?`)) await saveSongText(S.deleteSlide(song.text, sl), `${sl.label} deleted`);
+    } catch (err) { toast(errText(err)); }
+  };
+});
 $('btnNext').onclick = next;
 $('btnPrev').onclick = prev;
 $('btnNextSong').onclick = () => nextSong(1);

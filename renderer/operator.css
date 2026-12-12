@@ -288,3 +288,15 @@ button.chip{cursor:pointer;font:inherit}
 .seprev .c b{font-size:11px;display:block;margin-bottom:3px}
 .seprev .c div{font-size:12px;line-height:1.35}
 .seprev .c.long{outline:1px solid #e5a14d}
+
+.pvrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pvrow .phead b{font-size:11px}.pvrow .pvtext{font-size:8px;inset:6%}.pvrow .pvtext .pvh{font-size:10px}.pvrow .pvtext .pvv{font-size:7px}
+.phead .badge.obs{background:#3b2a52;color:#e0c8ff}
+.obsmini{background:repeating-conic-gradient(#2a2f38 0 25%,#1d2128 0 50%) 0 0/12px 12px}
+.obband{position:absolute;left:4%;right:4%;bottom:5%;padding:3% 3%;border-radius:4px;display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.25;color:#fff;font-weight:700}
+.obband:empty{display:none}.obband span{display:block}
+.obmsg{position:absolute;left:0;right:0;top:0;padding:2px 4px;font-size:6px;background:rgba(8,10,14,.85);color:#fff;text-align:center}.obmsg:empty{display:none}
+.card.editing{outline:2px dashed var(--accent)}
+#slEdText{width:100%;min-height:150px;font:15px/1.5 Inter,"Segoe UI",sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0e1014;color:var(--text);resize:vertical}
+#slEd{width:min(560px,94vw)}
+.partbtns{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}.partbtns button{min-height:34px;height:34px;padding:0 12px}.partbtns button.sel{border-color:var(--accent);background:#2a1d10}
