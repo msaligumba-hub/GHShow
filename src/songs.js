@@ -254,8 +254,53 @@ function fromChordSheet(text) {
   return tidy(out).join('\n');
 }
 
+// A whole chord sheet (from Ultimate Guitar and the like) -> a GH Song Book song:
+// junk lines and tabs dropped, Key and Capo picked up, repeated parts kept once with an order: line,
+// different parts with the same name numbered (Verse 1, Verse 2 / Chorus, Chorus 2), "x2" marks removed.
+function smartChordSheet(raw) {
+  let key = '', capo = '';
+  const keep = [];
+  for (let l of splitLines(raw)) {
+    const k = l.match(/^\s*key\s*[:=]\s*([A-G][#b]?m?)\b/i); if (k) { key = k[1]; continue; }
+    const c = l.match(/^\s*capo\s*[:=]?\s*(\d+|no capo)/i); if (c) { capo = /no/i.test(c[1]) ? '' : c[1]; continue; }
+    if (/^\s*(tuning|difficulty|chords?( used)?|strumming|author|artist|song|tempo|bpm|time signature|page \d+\s*\/\s*\d+|x\s*$)\s*[:=]?/i.test(l) && !/\[/.test(l) && l.length < 80) continue;
+    if (/^\s*[eEBGDA]?\s*\|?[-0-9hpbr\/\\~x|]{6,}\|?\s*$/.test(l)) continue;      // guitar tab lines
+    if (/^\s*(\d+\s*)?(spotify|youtube|ultimate guitar|ultimate-guitar|print|transpose|autoscroll|report bad tab|rating|views?)\b/i.test(l)) continue;
+    keep.push(l);
+  }
+  const base = fromChordSheet(keep.join('\n'));
+  // split into parts
+  const parts = []; let cur = null;
+  for (const l of splitLines(base)) {
+    const h = l.match(/^\s*\[(.+?)\]\s*$/);
+    if (h) { cur = { name: h[1].trim(), lines: [] }; parts.push(cur); continue; }
+    if (!cur) { if (!l.trim()) continue; cur = { name: 'Verse', lines: [] }; parts.push(cur); }
+    cur.lines.push(l.replace(/\s*\(?\s*[xX]\s*\d+\s*\)?\s*$/, (m) => (/[xX]\s*\d/.test(m) ? '' : m)));
+  }
+  parts.forEach((p) => { p.lines = tidy(p.lines); while (p.lines.length && !p.lines[0].trim()) p.lines.shift(); p.body = p.lines.join('\n'); p.words = p.lines.filter((x) => x.trim() && !isChordLine(x)).map((x) => x.trim().toLowerCase()).join('|'); });
+  // same name with no body ("[Chorus]" written again) means "repeat it"
+  const out = [], order = [], byBase = {};
+  const baseName = (n) => n.replace(/\s*\d+$/, '').trim();
+  for (const p of parts) {
+    const b = baseName(p.name).toLowerCase();
+    const same = out.find((o) => baseName(o.name).toLowerCase() === b && (o.words === p.words || (!p.words && !p.body.trim()) || (!p.words && o.body === p.body)));
+    if (same) { order.push(same.name); continue; }
+    // a new part: number it when its name is already taken (or would be confusing)
+    let name = p.name;
+    const n = (byBase[b] || 0) + 1; byBase[b] = n;
+    if (n > 1 || out.some((o) => o.name.toLowerCase() === name.toLowerCase())) {
+      if (/^verse$/i.test(baseName(name)) && n === 2) { const first = out.find((o) => baseName(o.name).toLowerCase() === 'verse' && !/\d$/.test(o.name)); if (first) { order.forEach((x, i) => { if (x === first.name) order[i] = 'Verse 1'; }); first.name = 'Verse 1'; } }
+      name = /\d$/.test(name) && !out.some((o) => o.name.toLowerCase() === name.toLowerCase()) ? name : `${baseName(p.name)} ${n}`;
+    }
+    p.name = name; out.push(p); order.push(name);
+  }
+  const needsOrder = order.length !== out.length || order.some((n, i) => out[i].name !== n);
+  const text = [needsOrder ? 'order: ' + order.join(', ') : null, ...out.flatMap((p) => ['', `[${p.name}]`, ...p.lines])].filter((x) => x !== null);
+  return { text: tidy(text).join('\n').replace(/^\n+/, ''), key, capo, parts: out.length, repeats: order.length - out.length };
+}
+
 const normTitle = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-const api = { hasChords, fromChordSheet, lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
+const api = { smartChordSheet, hasChords, fromChordSheet, lyricsOnly, mergeLyrics, editSlide, duplicateSlide, deleteSlide, slideToPart, isChordLine, keyRoot, keyShift, keyName, transposeChord, transposeLine, usesFlats, parseSong, buildSlides, partKey, partColor, normTitle };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 if (typeof window !== 'undefined') window.GHSongs = api;

@@ -93,3 +93,50 @@ Verse two`;
 assert.strictEqual(S.fromChordSheet('Verse 1:\n[G]Amazing [C]grace'), '[Verse 1]\nG       C\nAmazing grace');
 assert.ok(S.hasChords('[V]\nG C\nwords') && !S.hasChords('[V]\nwords'));
 console.log('chord sheets: all checks passed');
+{
+  const ug = `Key: G
+Capo: 2
+Tuning: E A D G B E
+[Intro]
+G  C  G  D
+
+[Verse 1]
+G         C
+Line one of verse one
+D         G
+Line two of verse one
+
+[Chorus]
+C       G
+Chorus words here
+D            G
+Second chorus line (x2)
+
+[Verse 2]
+G         C
+Verse two first line
+
+[Chorus]
+C       G
+Chorus words here
+D            G
+Second chorus line
+
+[Chorus]
+
+[Bridge]
+Em   C
+Bridge words
+e|-----3-----0-----|`;
+  const r = S.smartChordSheet(ug);
+  assert.strictEqual(r.key, 'G'); assert.strictEqual(r.capo, '2');
+  assert.ok(r.text.startsWith('order: Intro, Verse 1, Chorus, Verse 2, Chorus, Chorus, Bridge'), r.text);
+  assert.strictEqual((r.text.match(/\[Chorus\]/g) || []).length, 1);
+  assert.ok(!/x2/.test(r.text) && !/Tuning/.test(r.text) && !/e\|---/.test(r.text));
+  const sl = S.buildSlides({ text: r.text }, { maxLines: 4 }).map((x) => x.label);
+  assert.deepStrictEqual(sl, ['Verse 1', 'Chorus', 'Verse 2', 'Chorus', 'Chorus', 'Bridge']);
+  // two different choruses -> Chorus and Chorus 2; plain [Verse] twice -> Verse 1, Verse 2
+  const r2 = S.smartChordSheet('[Verse]\nA one\n[Chorus]\nC one\n[Verse]\nA two\n[Chorus]\nC two different\n[Chorus]\nC one');
+  assert.ok(r2.text.startsWith('order: Verse 1, Chorus, Verse 2, Chorus 2, Chorus'), r2.text);
+  console.log('smart chord sheets: all checks passed');
+}

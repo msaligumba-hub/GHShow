@@ -461,10 +461,13 @@
   <div class="grid2 sedit">
     <div>
       <div class="btnrow setools"><label class="check" title="Hide the chord lines while you edit the words"><input type="checkbox" id="seChords" checked> Show chords</label><button id="seSplit" title="Start a new slide at the cursor">✂ Split slide here</button><button id="seSection" title="Add a section header at the cursor">+ Section</button><button id="seFind" title="Search the web for this song's chords">🔎 Find chords</button><label class="field inl">Lines per slide <select id="seMax"><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label></div>
-      <textarea id="seText" spellcheck="false" wrap="off"></textarea>
       <div class="sefind" id="seFindBox" hidden>
-        <span class="muted small">Opened a search in your browser. Also try <a href="#" data-site="ug">Ultimate Guitar</a> · <a href="#" data-site="yt">YouTube</a>. Copy the chord sheet there, click in the box above, and paste: GH Show lines the chords up over the words.</span>
+        <div class="btnrow" style="margin:0 0 6px"><button id="seGrab" class="primary">⬇ Use the chords from the Find chords window</button><button id="seFindClose">Close that window</button></div>
+        <span class="muted small">Ultimate Guitar opened on the right. Sign in there if you like (GH Show never sees your password), open the version you want, then click the button above. Select part of the page first to take only that part. Copy and paste works too. Other places: <a href="#" data-site="google">Google</a> · <a href="#" data-site="yt">YouTube</a></span>
       </div>
+      <div class="sefind" id="seGrabbed" hidden></div>
+      <textarea id="seText" spellcheck="false" wrap="off"></textarea>
+
       <p class="muted small">An <b>empty line</b> starts a new slide. <b>[Chorus]</b> on its own line starts a section. Chord lines go above the words they belong to. The first line <b>order: Verse 1, Chorus, …</b> sets the song order.</p>
     </div>
     <div>

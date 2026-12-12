@@ -378,7 +378,7 @@ function openSongEd() {
   $('seWhere').innerHTML = local ? 'This song is on this computer only.'
     : sb ? 'Saved to GH Song Book, so the band sees the change in the Song Book app too.'
     : 'Saved on this computer only (only Leaders and Admins can change GH Song Book). ' + (lib.songEdits && lib.songEdits[song.id] ? '<a href="#" id="seRevert">Go back to the GH Song Book version</a>' : '');
-  $('seErr').textContent = ''; $('seFindBox').hidden = true;
+  $('seErr').textContent = ''; $('seFindBox').hidden = true; $('seGrabbed').hidden = true;
   seDraw(); $('songEd').showModal(); $('seText').focus(); $('seText').setSelectionRange(0, 0); $('seText').scrollTop = 0;
 }
 $('songEditBtn').onclick = openSongEd;
@@ -405,12 +405,37 @@ $('seSection').onclick = () => { const n = (prompt('Section name (for example Ve
 $('seCancel').onclick = () => $('songEd').close();
 $('noChordsOnly').onchange = drawSongs;
 const findChords = (site) => window.gh.invoke('find-chords', { title: $('seTitle').value, artist: $('seArtist').value, site });
-$('seFind').onclick = () => { findChords('google'); $('seFindBox').hidden = false; };
+$('seFind').onclick = async () => { await window.gh.invoke('chords-open', { title: $('seTitle').value, artist: $('seArtist').value }); $('seFindBox').hidden = false; };
+$('seFindClose').onclick = () => { window.gh.invoke('chords-close'); $('seFindBox').hidden = true; };
+window.gh.on('chords-closed', () => { $('seFindBox').hidden = true; });
+// put a whole chord sheet into the song the way GH Show and GH Song Book expect it
+function applySheet(raw, sourceNote) {
+  const r = S.smartChordSheet(raw);
+  if (!r.text.trim()) { toast('No chords found there. Open the song page (not the search list), or select the chords first.'); return; }
+  const had = $('seText').value.trim();
+  if (!$('seChords').checked) { $('seChords').checked = true; $('seChords').onchange(); }
+  const replace = !had || confirm('Replace this song\'s words and chords with the chord sheet?\n\nCancel keeps what is here and adds the sheet at the end, so you can compare.');
+  $('seText').value = replace ? r.text : had + '\n\n' + r.text;
+  // the chords are now written in the sheet's key, so the song's key follows it
+  if (r.key && (replace || !$('seKey').value.trim())) $('seKey').value = r.key;
+  seDraw();
+  $('seGrabbed').hidden = false;
+  $('seGrabbed').innerHTML = `<span class="muted small">✓ ${r.parts} part${r.parts === 1 ? '' : 's'}${r.repeats ? `, ${r.repeats} repeat${r.repeats === 1 ? '' : 's'} put in the song order` : ''}${r.key ? ` · key ${esc(r.key)}` : ''}${r.capo ? ` · <b>capo ${esc(r.capo)}</b> on the sheet` : ''}${sourceNote ? ` · from ${esc(sourceNote)}` : ''}. Check the slides on the right, then Save.</span>`;
+}
+$('seGrab').onclick = async () => {
+  try {
+    const r = await window.gh.invoke('chords-grab');
+    if (!r.text) { toast('Nothing to take yet. Open the song page in the Find chords window, or select the chords there.'); return; }
+    applySheet(r.text, (r.title || '').replace(/\s*@\s*Ultimate-Guitar.*$/i, '').slice(0, 60));
+  } catch (e) { toast(errText(e)); }
+};
 $('seFindBox').onclick = (e) => { const a = e.target.closest('[data-site]'); if (a) { e.preventDefault(); findChords(a.dataset.site); } };
 // a chord sheet pasted from a website is turned into the Song Book format (chords above the words)
 $('seText').addEventListener('paste', (e) => {
   const t = (e.clipboardData || {}).getData ? e.clipboardData.getData('text/plain') : '';
   if (!t || t.split('\n').length < 2) return;
+  // a whole sheet (several parts) is tidied like the Find chords button; a few lines are just lined up
+  if ((t.match(/^\s*\[?\s*(verse|chorus|bridge|pre[\s-]*chorus|intro|tag|outro)/gim) || []).length >= 2) { e.preventDefault(); applySheet(t, 'pasted'); return; }
   const conv = S.fromChordSheet(t);
   if (!$('seChords').checked) { $('seChords').checked = true; $('seChords').onchange(); }
   e.preventDefault();

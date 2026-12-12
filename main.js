@@ -429,6 +429,36 @@ ipcMain.handle('song-save', async (e, { song, where }) => {
   saveLibrary();
   return library;
 });
+// The chords window: Ultimate Guitar (or any site) beside GH Show. The person signs in there themselves;
+// GH Show never sees the password. It is a plain web window: no GH Show powers, its own saved sign-in.
+let chordsWin = null;
+function chordsUrl(q) { return 'https://www.ultimate-guitar.com/search.php?search_type=title&value=' + encodeURIComponent(q); }
+ipcMain.handle('chords-open', (e, { title, artist, url }) => {
+  const target = url && /^https:\/\//.test(url) ? url : chordsUrl([title, artist].filter(Boolean).join(' '));
+  if (chordsWin && !chordsWin.isDestroyed()) { chordsWin.loadURL(target); chordsWin.show(); chordsWin.focus(); return true; }
+  const wa = screen.getDisplayMatching(operator.getBounds()).workArea;
+  const w = Math.round(wa.width * 0.42);
+  chordsWin = new BrowserWindow({
+    x: wa.x + wa.width - w, y: wa.y, width: w, height: wa.height, title: 'Find chords · GH Show', autoHideMenuBar: true, backgroundColor: '#101216',
+    webPreferences: { partition: 'persist:chords', sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  // sign-in pop-ups (Google, Facebook) open in the same signed-in session; anything else opens in the normal browser
+  chordsWin.webContents.setWindowOpenHandler(({ url: u }) => (/accounts\.google|facebook\.com|appleid|ultimate-guitar/.test(u) ? { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences: { partition: 'persist:chords', sandbox: true } } } : (shell.openExternal(u), { action: 'deny' })));
+  chordsWin.on('closed', () => { chordsWin = null; tellOperator('chords-closed', true); });
+  chordsWin.loadURL(target);
+  return true;
+});
+// what the person selected on the page; if nothing is selected, the chord sheet on the page (its biggest <pre> block)
+ipcMain.handle('chords-grab', async () => {
+  if (!chordsWin || chordsWin.isDestroyed()) throw new Error('Open Find chords first.');
+  const r = await chordsWin.webContents.executeJavaScript(`(() => {
+    const sel = String(getSelection()).trim(); if (sel) return { text: sel, from: 'selection' };
+    const pres = [...document.querySelectorAll('pre, code')].map((p) => p.innerText).filter((t) => t.split('\\n').length > 4).sort((a, b) => b.length - a.length);
+    return pres[0] ? { text: pres[0], from: 'page' } : { text: '', from: '' };
+  })()`, true);
+  return { ...r, url: chordsWin.webContents.getURL(), title: chordsWin.webContents.getTitle() };
+});
+ipcMain.handle('chords-close', () => { if (chordsWin && !chordsWin.isDestroyed()) chordsWin.close(); return true; });
 // open a web search for a song's chords in the computer's browser
 ipcMain.handle('find-chords', (e, { title, artist, site }) => {
   const q = [title, artist].filter(Boolean).join(' ');
