@@ -132,10 +132,12 @@ function buildSlides(song, opts = {}) {
   const slides = [];
   flow.forEach((sec, si) => {
     if (!sec.hasWords) return;
-    const pages = [];
-    sec.pages.forEach((p) => chunkRows(p, max).forEach((c) => { if (c.some((r) => r.w.trim())) pages.push(c); }));
+    const pages = [], pageOf = [], pageFirst = [];
+    let ep = 0;   // the split (empty-line page) each slide comes from: GH Song Book shows these as "Verse · 2"
+    sec.pages.forEach((p) => { let firstHere = true; let any = false; chunkRows(p, max).forEach((c) => { if (c.some((r) => r.w.trim())) { pages.push(c); pageOf.push(ep); pageFirst.push(firstHere); firstHere = false; any = true; } }); if (any) ep++; });
     pages.forEach((rows, pi) => {
       slides.push({
+        page: pageOf[pi], pageFirst: pageFirst[pi],
         part: sec.name,
         label: pages.length > 1 ? `${sec.name}${pi ? ' · ' + (pi + 1) : ''}` : sec.name,
         first: pi === 0,

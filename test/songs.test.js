@@ -148,3 +148,10 @@ e|-----3-----0-----|`;
   assert.strictEqual(S.splitAt(t, t.indexOf('That')).text, '[Verse]\nG       C        D\nAmazing grace how sweet the sound\n\nThat saved a wretch');
   console.log('alt+enter split: all checks passed');
 }
+{
+  // splits match GH Song Book's "Verse · 2" parts
+  const t = '[Verse 1]\nL1\nL2\nL3\nL4\n\nL5\n[Chorus]\nChorus words';
+  const sl = S.buildSlides({ text: t }, { maxLines: 3 });
+  assert.deepStrictEqual(sl.map((x) => [x.part, x.page, x.pageFirst]), [['Verse 1', 0, true], ['Verse 1', 0, false], ['Verse 1', 1, true], ['Chorus', 0, true]]);
+  console.log('song book splits: all checks passed');
+}

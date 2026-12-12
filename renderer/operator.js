@@ -1450,10 +1450,14 @@ window.gh.on('leader', async (d) => {
   if (!cfg.followLeader && !(phones && phones.followLeader)) return;
   const s = byId(String(d.song)); if (!s) return;
   if (!song || song.id !== s.id) openSong(s);
-  const want = String(d.sec || '').toLowerCase();
-  let i = slides.findIndex((x) => x.first && x.part.toLowerCase() === want);
+  // GH Song Book names a split part "Verse · 2": go to the first slide of that split
+  const m = String(d.sec || '').match(/^(.*?)(?:\s*·\s*(\d+))?$/);
+  const want = (m ? m[1] : '').trim().toLowerCase(), pg = m && m[2] ? +m[2] - 1 : 0;
+  let i = slides.findIndex((x) => x.part.toLowerCase() === want && (x.page || 0) === pg && x.pageFirst !== false);
+  if (i < 0) i = slides.findIndex((x) => x.first && x.part.toLowerCase() === want);
   if (i < 0) i = 0;
-  if (liveSong === song && liveSlides[liveIdx] && liveSlides[liveIdx].part.toLowerCase() === want) return;   // already there
+  const cur = liveSong === song && liveSlides[liveIdx];
+  if (cur && cur.part.toLowerCase() === want && (cur.page || 0) === pg) return;   // already there
   goLive(i);
 });
 window.gh.on('leader-status', (st) => { $('chipLeader').hidden = !st.message; $('chipLeader').className = 'chip ' + (st.ok ? 'ok' : 'warn'); $('chipLeader').lastChild.textContent = st.ok ? 'Following leader' : st.message; });
