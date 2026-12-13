@@ -335,6 +335,18 @@ button.chip{cursor:pointer;font:inherit}
 .qhead small{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}
 .qhead .link{font-size:12px}
 .queue{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* the live video: pause and seek bar */
+.qplay{display:flex;flex-direction:column;gap:6px;margin:6px 0 8px;padding:8px;border-radius:10px;background:var(--card);border:1px solid #ff5a5a55}
+.qprow{display:flex;align-items:center;gap:6px;min-width:0}
+.qplay .badge{font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;letter-spacing:.05em;flex:none}
+.qprow b{flex:1;min-width:0;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qptime{font-size:12px;font-variant-numeric:tabular-nums;color:var(--mute);white-space:nowrap}
+.qprow button{height:30px;padding:0 9px;font-size:12px;flex:none}
+.qprow .qptoggle{min-width:78px;font-weight:600}
+#qpSeek{flex:1;min-width:60px;height:22px;margin:0;-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer}
+#qpSeek::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,var(--accent) var(--pct,0%),#2a2f3a var(--pct,0%))}
+#qpSeek::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-4px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+#qpSeek:disabled{opacity:.45;cursor:default}
 .queue .qt{display:flex;flex-direction:column;aspect-ratio:auto;padding:0;background:var(--card);border:2px solid transparent;border-radius:9px;overflow:hidden;text-align:left}
 .queue .qt .th{position:relative;display:block;aspect-ratio:16/9;background:#000;overflow:hidden}
 .queue .qt .th img,.queue .qt .th video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}

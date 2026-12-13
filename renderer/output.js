@@ -39,7 +39,7 @@ function setLogo(host, L) {
   host.replaceChildren(el);
 }
 // a picture or video shown full screen; videos keep playing across updates
-let mediaKey = '', mediaEl = null, fadeT = null;
+let mediaKey = '', mediaEl = null, fadeT = null, frameTime = null, lastReport = '';
 function showMedia(m) {
   const host = $('mediaL');
   if (!m) {
@@ -67,17 +67,49 @@ function showMedia(m) {
       el.allow = 'autoplay; encrypted-media'; el.setAttribute('frameborder', '0');
     } else el.src = m.url;
     if (m.type === 'video') { el.loop = !!m.loop; el.playsInline = true; el.preload = 'auto'; el.volume = 1; el.muted = !!m.muted; }
-    host.replaceChildren(el); mediaEl = el;
+    host.replaceChildren(el); mediaEl = el; frameTime = null;
+    // a video that starts part way (Resume, or the OBS link opened while it plays)
+    if (m.seek) {
+      el.dataset.seek = String(m.seek.n);
+      if (m.type === 'video') el.addEventListener('loadedmetadata', () => { el.currentTime = Math.min(m.seek.t, el.duration || m.seek.t); }, { once: true });
+      else if (yt && m.type !== 'canva') el.addEventListener('load', () => { try { el.contentWindow.postMessage({ cmd: 'seek', t: m.seek.t }, '*'); } catch (e) { /* gone */ } }, { once: true });
+    }
     requestAnimationFrame(() => host.classList.add('on'));
   }
+  // the operator moved the seek bar
+  if (mediaEl && m.seek && mediaEl.dataset.seek !== String(m.seek.n)) {
+    mediaEl.dataset.seek = String(m.seek.n);
+    const t = Math.max(0, +m.seek.t || 0);
+    if (mediaEl.tagName === 'VIDEO') {
+      const v = mediaEl;
+      if (v.readyState >= 1) v.currentTime = Math.min(t, v.duration || t); else v.addEventListener('loadedmetadata', () => { v.currentTime = Math.min(t, v.duration || t); }, { once: true });
+    } else if (mediaEl.tagName === 'IFRAME' && m.type !== 'canva') { try { mediaEl.contentWindow.postMessage({ cmd: 'seek', t }, '*'); } catch (e) { /* gone */ } }
+  }
   if (mediaEl && mediaEl.tagName === 'IFRAME') {
-    const k = m.state + '|' + (m.restart || 0);
+    const k = m.state + '|' + (m.restart || 0) + '|' + (m.nudge || 0);
     if (mediaEl.dataset.k !== k) { const first = !mediaEl.dataset.k; mediaEl.dataset.k = k; if (!first) mediaEl.contentWindow.postMessage({ cmd: m.restart && m.restart > (+mediaEl.dataset.r || 0) ? 'restart' : m.state }, '*'); mediaEl.dataset.r = m.restart || 0; }
   }
   if (mediaEl && mediaEl.tagName === 'VIDEO') {
     if (m.state === 'play' && mediaEl.paused) mediaEl.play().catch(() => {});
     if (m.state === 'pause' && !mediaEl.paused) mediaEl.pause();
   }
+}
+
+// the projector tells the operator where the live video is, for the pause button and the seek bar
+window.addEventListener('message', (e) => {
+  const d = e.data;
+  if (d && d.ghyt && typeof d.time === 'number' && mediaEl && mediaEl.tagName === 'IFRAME' && e.source === mediaEl.contentWindow) frameTime = { cur: d.time, dur: +d.duration || 0, paused: !!d.paused };
+});
+if (role === 'projector' && window.gh.mediaTime) {
+  setInterval(() => {
+    if (!mediaKey || !mediaEl) { if (lastReport) { lastReport = ''; window.gh.mediaTime(null); } return; }
+    let t = null;
+    if (mediaEl.tagName === 'VIDEO') t = { cur: mediaEl.currentTime, dur: isFinite(mediaEl.duration) ? mediaEl.duration : 0, paused: mediaEl.paused };
+    else if (mediaEl.tagName === 'IFRAME') t = frameTime;
+    if (!t) return;
+    lastReport = mediaKey;
+    window.gh.mediaTime({ key: mediaKey, ...t });
+  }, 400);
 }
 
 function setBackground(bg) {

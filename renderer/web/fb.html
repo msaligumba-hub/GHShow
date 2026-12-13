@@ -8,7 +8,7 @@
 <body><div id="fb-root"></div><div id="wrap"></div><div id="err"></div>
 <script>
 // Plays one public Facebook video. The GH Show window around it sends play, pause, restart and fade.
-var q = new URLSearchParams(location.search), player = null, want = q.get('state') || 'play';
+var q = new URLSearchParams(location.search), player = null, want = q.get('state') || 'play', pendingSeek = null, playing = false;
 var loop = q.get('loop') === '1', mute = q.get('mute') === '1', preview = q.get('preview') === '1';
 function tell(m) { try { parent.postMessage(Object.assign({ ghyt: true }, m), '*'); } catch (e) {} }
 function fail(why) { var d = document.getElementById('err'); d.textContent = why; d.style.display = 'flex'; tell({ error: why }); }
@@ -32,20 +32,26 @@ window.fbAsyncInit = function () {
     if (msg.type !== 'video') return;
     player = msg.instance;
     if (mute || preview) player.mute(); else { player.unmute(); player.setVolume(1); }
+    if (pendingSeek != null) { player.seek(pendingSeek); pendingSeek = null; }
     if (!preview) { if (want === 'pause') player.pause(); else player.play(); }
-    player.subscribe('finishedPlaying', function () { if (loop) { player.seek(0); player.play(); } else tell({ ended: true }); });
+    player.subscribe('startedPlaying', function () { playing = true; });
+    player.subscribe('paused', function () { playing = false; });
+    player.subscribe('finishedPlaying', function () { playing = false; if (loop) { player.seek(0); player.play(); } else tell({ ended: true }); });
     player.subscribe('error', function () { fail('Facebook could not play this video. It must be a Public video.'); });
     tell({ ready: true });
   });
 };
 window.addEventListener('message', function (e) {
   var m = e.data || {};
-  if (!player) { if (m.cmd) want = m.cmd === 'pause' ? 'pause' : 'play'; return; }
+  if (!player) { if (m.cmd === 'seek') pendingSeek = +m.t || 0; else if (m.cmd) want = m.cmd === 'pause' ? 'pause' : 'play'; return; }
+  if (m.cmd === 'seek') { player.seek(Math.max(0, +m.t || 0)); return; }
   if (m.cmd === 'play') player.play();
   if (m.cmd === 'pause') player.pause();
   if (m.cmd === 'restart') { player.seek(0); player.play(); }
   if (m.cmd === 'fade') { var vol = 1, t = setInterval(function () { vol -= 0.08; if (vol <= 0) { clearInterval(t); player.pause(); } else player.setVolume(vol); }, 50); }
 });
+// where the video is, for the pause button and the seek bar in GH Show
+if (!preview) setInterval(function () { if (player && player.getCurrentPosition) { try { tell({ time: player.getCurrentPosition(), duration: player.getDuration(), paused: !playing }); } catch (e) {} } }, 500);
 var s = document.createElement('script'); s.async = true; s.crossOrigin = 'anonymous'; s.src = 'https://connect.facebook.net/en_US/sdk.js';
 s.onerror = function () { fail("Can't reach Facebook. Check the internet connection."); };
 document.head.appendChild(s);
