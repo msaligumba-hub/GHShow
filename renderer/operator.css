@@ -81,6 +81,7 @@ select,input{height:40px;border-radius:10px;border:1px solid var(--line);backgro
 .preview{position:relative;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#000;flex:none}
 .preview.dim{opacity:.8}
 .pvbg{position:absolute;inset:0;background-size:cover;background-position:center}
+.pvbg video.pvbgv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .pvtext{position:absolute;inset:8%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-weight:700;font-size:13px;line-height:1.3;text-shadow:0 1px 3px rgba(0,0,0,.8)}
 .pvtext.logo img{max-width:40%;max-height:70%}
 .preview.black .pvbg,.preview.black .pvtext{display:none}

@@ -15,7 +15,7 @@ let practice = false, stopped = false, stageMessage = '', chorusCycle = 0, lastK
 let bibleVersions = [], loop = null;
 let mediaLib = { folders: [], items: [] }, mFolder = 'All files', cue = null, liveMedia = null, mediaSeq = 0;
 let qmsg = null, qmTimer = null, phones = null;   // loop = before-service countdown that is running
-let vTime = null, vHold = 0, seekN = 0, seeking = false;   // the live video's time on the projector, for pause and the seek bar
+let vTime = null, vHold = 0, seekN = 0, seeking = false, bgCtl = null;   // the live video's time on the projector, for pause and the seek bar
 
 /* ---------------- helpers ---------------- */
 
@@ -128,7 +128,10 @@ function send() {
     media: pm === 'media' && liveMedia ? liveMedia.name : '',
     message: stageMessage || (qmsg ? `${qmsg.icon || ''} ${qmsg.text}`.trim() : ''), stopped,
   };
+  // a background video keeps its own pause and jumps (see vTarget)
+  projector.bgCtl = bgCtl && projector.bg && projector.bg.type === 'video' && bgCtl.key === 'bg:' + projector.bg.url ? { state: bgCtl.state, seek: bgCtl.seek || null, nudge: bgCtl.nudge || 0 } : null;
   drawPreview($('pvLive'), projector);
+  followPreview();
   $('btnStop').classList.toggle('on', stopped);
   $('btnStop').textContent = stopped ? '▶ Resume' : '■ Stop presenting';
   $('btnStop').title = stopped ? 'Bring back what was showing (Shift+Esc)' : 'Shift+Esc';
@@ -176,6 +179,11 @@ function drawPreview(el, p) {
   const bg = p.bg;
   el.querySelector('.pvbg').style.backgroundImage = bg && bg.type === 'image' ? `url("${bg.url}")` : 'none';
   el.querySelector('.pvbg').style.background = bg && bg.type === 'video' ? '#10203a' : '';
+  // the live preview plays a background video too, so it can follow pause and the seek bar
+  const pb = el.querySelector('.pvbg'), bk = bg && bg.type === 'video' && el.id === 'pvLive' ? 'bg:' + bg.url : '';
+  const bv = pb.querySelector('video.pvbgv');
+  if (!bk) { if (bv) bv.remove(); }
+  else if (!bv || bv.dataset.k !== bk) pb.innerHTML = `<video class="pvbgv" data-k="${esc(bk)}" src="${bg.url}" muted autoplay loop playsinline></video>`;
   if (bg && bg.type === 'image') el.querySelector('.pvbg').style.backgroundImage = `url("${bg.url}")`;
   const t = el.querySelector('.pvtext');
   t.classList.toggle('logo', p.mode === 'logo' || p.mode === 'media' || (p.mode === 'lyrics' && !!p.doc));
@@ -185,7 +193,7 @@ function drawPreview(el, p) {
   else if (p.mode === 'lyrics' && p.doc) t.innerHTML = `<img class="pvdoc" src="${p.doc.url}" alt="">`;
   else if (p.mode === 'media' && p.media && p.media.type === 'video') {
     // keep the same video element, so it follows the projector instead of starting over on every update
-    const k = p.media.id + '|' + p.media.seq, v = t.querySelector('video.pvlive');
+    const k = 'm:' + p.media.id + '|' + p.media.seq, v = t.querySelector('video.pvlive');
     if (!v || v.dataset.k !== k) t.innerHTML = `<video class="pvlive" data-k="${esc(k)}" src="${p.media.url}" muted autoplay loop style="width:100%;height:100%;object-fit:contain"></video>`;
   }
   else if (p.mode === 'media' && p.media) t.innerHTML = `<img src="${p.media.url}" alt="" style="max-width:100%;max-height:100%">`;
@@ -314,7 +322,7 @@ let resumeState = null;   // what was on the screens before Stop presenting, for
 function stopPresenting() {
   if (stopped) return resumePresenting();
   // everything ends: words, videos, the countdown and messages
-  resumeState = liveSong || (liveMedia && !liveMedia.stopScreen) ? { liveSong, liveSlides, liveIdx, mode: mode === 'black' || mode === 'logo' ? 'lyrics' : mode, liveMedia: liveMedia && !liveMedia.stopScreen ? { ...liveMedia, state: 'pause', ...(vNow() ? { seek: { t: vNow().cur, n: ++seekN } } : {}) } : null } : null;
+  resumeState = liveSong || (liveMedia && !liveMedia.stopScreen) ? { liveSong, liveSlides, liveIdx, mode: mode === 'black' || mode === 'logo' ? 'lyrics' : mode, liveMedia: liveMedia && !liveMedia.stopScreen ? { ...liveMedia, state: 'pause', ...(mode === 'media' && vNow() ? { seek: { t: vNow().cur, n: ++seekN } } : {}) } : null } : null;
   liveSong = null; liveSlides = []; liveIdx = -1;
   stopped = true;
   if (loop) endLoop(true);
@@ -1383,60 +1391,109 @@ function goLiveMedia(x, how) {
 }
 function mediaCmd(c) {
   if (c === 'restart' && canvaLive()) { canvaRestart(); return; }
+  if (c === 'toggle') { vToggle(); return; }
   if (mode !== 'media' || !liveMedia || liveMedia.type === 'canva' || (liveMedia.type !== 'video' && !isOnline(liveMedia))) return;
-  if (c === 'toggle') { const t = vNow(), paused = t ? t.paused : liveMedia.state !== 'play'; liveMedia.state = paused ? 'play' : 'pause'; liveMedia.nudge = Date.now(); if (t) { t.paused = !paused; vHold = Date.now() + 700; } }
   if (c === 'restart') { liveMedia.seq = ++mediaSeq; liveMedia.restart = Date.now(); liveMedia.state = 'play'; delete liveMedia.seek; vTime = null; }
   send();
 }
-/* the video on the projector: pause and a seek bar in Today's queue, once it is live */
+/* the live video, in front (Go live) or behind the words (BG): pause and a seek bar in Today's queue.
+   The projector reports where it is; without a projector screen the small Projector preview is the clock. */
 function isPlayable(m) { return !!m && (m.type === 'video' || m.type === 'youtube' || m.type === 'facebook'); }
-function liveKey() { return liveMedia ? liveMedia.id + '|' + liveMedia.seq : ''; }
-// where the projector says the live video is: { key, cur, dur, paused }, or null
-function vNow() { return vTime && liveMedia && vTime.key === liveKey() && isPlayable(liveMedia) ? vTime : null; }
+function liveKey() { return liveMedia ? 'm:' + liveMedia.id + '|' + liveMedia.seq : ''; }
+// what the bar controls right now: { kind: 'media' | 'bg', key, name, ctl } or null
+function vTarget() {
+  if (stopped) return null;
+  if (mode === 'media') return isPlayable(liveMedia) ? { kind: 'media', key: liveKey(), name: liveMedia.name, ctl: liveMedia } : null;
+  if (mode !== 'lyrics' && mode !== 'clear') return null;
+  const sl = liveSlides[liveIdx], bg = bgObj(sl);
+  if (!bg || bg.type !== 'video' || (sl && sl.doc)) return null;
+  const key = 'bg:' + bg.url;
+  if (!bgCtl || bgCtl.key !== key) bgCtl = { key, state: 'play' };
+  const it = [...builtInMedia(), ...mediaLib.items].find((x) => x.url === bg.url);
+  return { kind: 'bg', key, name: it ? it.name : 'Background video', ctl: bgCtl };
+}
+// where the live video is: { key, cur, dur, paused, at, src }, or null
+function vNow(tg) { tg = tg || vTarget(); return tg && vTime && vTime.key === tg.key ? vTime : null; }
 function fmtT(sec) { sec = Math.max(0, Math.floor(sec || 0)); const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
 function drawPlayBar() {
-  const on = mode === 'media' && !stopped && isPlayable(liveMedia);
-  $('qPlay').hidden = !on;
-  if (!on) return;
-  const t = vNow(), dur = t && t.dur > 0 && isFinite(t.dur) ? t.dur : 0;
-  const paused = t ? t.paused : liveMedia.state !== 'play';
-  $('qpName').textContent = liveMedia.name || 'Video';
+  const tg = vTarget();
+  $('qPlay').hidden = !tg;
+  if (!tg) return;
+  const t = vNow(tg), dur = t && t.dur > 0 && isFinite(t.dur) ? t.dur : 0;
+  const paused = t ? t.paused : tg.ctl.state !== 'play';
+  $('qpBadge').textContent = tg.kind === 'bg' ? 'BACKGROUND' : 'ON SCREEN';
+  $('qpName').textContent = tg.name || 'Video';
   $('qpToggle').textContent = paused ? '▶ Play' : '❚❚ Pause';
-  $('mPlay').textContent = paused ? 'Play' : 'Pause';
+  if (tg.kind === 'media') $('mPlay').textContent = paused ? 'Play' : 'Pause';
   const sk = $('qpSeek'), at = seeking ? +sk.value : t ? t.cur : 0;
   sk.disabled = $('qpBack').disabled = $('qpFwd').disabled = !dur;
   if (dur) { sk.max = String(dur); if (!seeking) sk.value = String(t.cur); }
   sk.style.setProperty('--pct', (dur ? Math.min(100, (at / dur) * 100) : 0) + '%');
   $('qpTime').textContent = dur ? `${fmtT(at)} / ${fmtT(dur)}` : t ? fmtT(at) : '–:––';
-  $('qPlay').title = t ? '' : 'The time shows once the projector screen is playing the video.';
+  $('qPlay').title = t ? '' : 'The time shows once the video has started.';
 }
-// the small Projector preview follows the projector's video
+// the video element in the small Projector preview for what the bar controls
+function previewVideo(tg) {
+  if (!tg) return null;
+  const box = $('pvLive');
+  const v = tg.kind === 'media' ? box.querySelector('.pvtext video.pvlive') : box.querySelector('.pvbg video.pvbgv');
+  return v && v.dataset.k === tg.key ? v : null;
+}
+// the preview does what the projector is told: pause, play and jumps
+function followCtl(v, c) {
+  if (!v || !c) return;
+  if (c.seek && v.dataset.seek !== String(c.seek.n)) {
+    v.dataset.seek = String(c.seek.n);
+    const t = c.seek.t, go = () => { v.currentTime = Math.min(t, v.duration || t); };
+    if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+  }
+  if (c.state === 'pause' && !v.paused) v.pause(); else if (c.state === 'play' && v.paused && !v.ended) v.play().catch(() => {});
+}
+function followPreview() { const tg = vTarget(); if (tg) followCtl(previewVideo(tg), tg.ctl); }
+// keep the preview in step with the projector's reports
 function syncPreviewVideo() {
-  const v = $('pvLive').querySelector('video.pvlive'), t = vNow();
-  if (!v || !t || liveMedia.type !== 'video' || v.dataset.k !== liveKey()) return;
+  const tg = vTarget(), v = previewVideo(tg), t = vNow(tg);
+  if (!v || !t || t.src === 'preview') return;
   if (v.readyState >= 1 && Math.abs(v.currentTime - t.cur) > 1) v.currentTime = t.cur;
   if (t.paused && !v.paused) v.pause(); else if (!t.paused && v.paused) v.play().catch(() => {});
 }
+function vToggle() {
+  const tg = vTarget(); if (!tg) return;
+  const t = vNow(tg), paused = t ? t.paused : tg.ctl.state !== 'play';
+  tg.ctl.state = paused ? 'play' : 'pause'; tg.ctl.nudge = Date.now();
+  if (t) { t.paused = !paused; vHold = Date.now() + 700; }
+  send(); followPreview();
+}
 function seekTo(sec) {
-  if (mode !== 'media' || stopped || !isPlayable(liveMedia)) return;
-  const t = vNow(), dur = t ? t.dur : 0;
+  const tg = vTarget(); if (!tg) return;
+  const t = vNow(tg), dur = t ? t.dur : 0;
   sec = Math.max(0, dur > 0 ? Math.min(sec, dur - 0.3) : sec);
-  liveMedia.seek = { t: sec, n: ++seekN };
+  tg.ctl.seek = { t: sec, n: ++seekN };
   if (t) t.cur = sec;
   vHold = Date.now() + 900;   // the next report may still be from before the jump
-  send(); syncPreviewVideo();
+  send(); followPreview();
 }
 function seekBy(d) { const t = vNow(); if (t) seekTo(t.cur + d); }
 window.gh.on('media-time', (t) => {
-  if (t && t.key === liveKey() && Date.now() < vHold) return;
-  vTime = t; drawPlayBar(); syncPreviewVideo();
+  if (t && vTime && t.key === vTime.key && Date.now() < vHold) return;
+  vTime = t ? { ...t, at: Date.now(), src: 'projector' } : null;
+  drawPlayBar(); syncPreviewVideo();
 });
-$('qpToggle').onclick = () => mediaCmd('toggle');
+// no word from the projector (screen turned off, practice mode, OBS only): the preview keeps the time
+setInterval(() => {
+  const tg = vTarget(); if (!tg) return;
+  if (vTime && vTime.key === tg.key && vTime.src === 'projector' && Date.now() - vTime.at < 1500) return;
+  if (Date.now() < vHold) return;
+  const v = previewVideo(tg);
+  if (v && v.readyState >= 1) vTime = { key: tg.key, cur: v.currentTime, dur: isFinite(v.duration) ? v.duration : 0, paused: v.paused, at: Date.now(), src: 'preview' };
+  drawPlayBar();
+}, 500);
+$('qpToggle').onclick = () => vToggle();
 $('qpBack').onclick = () => seekBy(-10);
 $('qpFwd').onclick = () => seekBy(10);
 $('qpSeek').addEventListener('input', () => { seeking = true; drawPlayBar(); });
 $('qpSeek').addEventListener('change', (e) => { seeking = false; seekTo(+e.target.value); e.target.blur(); });
-$('mPlay').onclick = () => mediaCmd('toggle');
+$('mPlay').onclick = () => vToggle();
 $('mBack').onclick = () => canvaStep(-1);
 $('mFwd').onclick = () => canvaStep(1);
 $('mRestart').onclick = () => mediaCmd('restart');
@@ -2225,7 +2282,7 @@ const ACTIONS = [
   ['SCREEN', 'practice', 'Practice mode on or off', ['Ctrl+P'], () => setPractice(!practice)],
   ['MEDIA AND MESSAGES', 'cueGo', 'Go live with what is in Next', ['Enter'], () => goLiveCue()],
   ['MEDIA AND MESSAGES', 'cueRemove', 'Remove from Next', ['Backspace'], () => setCue(null)],
-  ['MEDIA AND MESSAGES', 'mediaPause', 'Pause or play the live video', ['K'], () => mediaCmd('toggle')],
+  ['MEDIA AND MESSAGES', 'mediaPause', 'Pause or play the live video (or the background video)', ['K'], () => vToggle()],
   ['MEDIA AND MESSAGES', 'mediaBack', 'Live video: back 10 seconds', ['Shift+ArrowLeft'], () => seekBy(-10)],
   ['MEDIA AND MESSAGES', 'mediaFwd', 'Live video: forward 10 seconds', ['Shift+ArrowRight'], () => seekBy(10)],
   ['MEDIA AND MESSAGES', 'quick', 'Quick message', ['M'], () => openQuick()],

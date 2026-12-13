@@ -887,7 +887,7 @@ ipcMain.handle('device-set', (e, { id, role, remove }) => {
 });
 ipcMain.on('remote-state', (e, st) => { if (server) server.setRemoteState(st); });
 // where the live video is on the projector, for the operator's pause button and seek bar
-ipcMain.on('media-time', (e, t) => { const w = outputs.projector; if (w && !w.isDestroyed() && e.sender === w.webContents) tellOperator('media-time', t); });
+ipcMain.on('media-time', (e, t) => { const w = outputs.projector; if (w && !w.isDestroyed() && e.sender.id === w.webContents.id) tellOperator('media-time', t); });
 ipcMain.handle('copy-text', (e, t) => { require('electron').clipboard.writeText(String(t)); return true; });
 
 function setFollow() {

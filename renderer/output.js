@@ -102,28 +102,48 @@ window.addEventListener('message', (e) => {
 });
 if (role === 'projector' && window.gh.mediaTime) {
   setInterval(() => {
-    if (!mediaKey || !mediaEl) { if (lastReport) { lastReport = ''; window.gh.mediaTime(null); } return; }
-    let t = null;
-    if (mediaEl.tagName === 'VIDEO') t = { cur: mediaEl.currentTime, dur: isFinite(mediaEl.duration) ? mediaEl.duration : 0, paused: mediaEl.paused };
-    else if (mediaEl.tagName === 'IFRAME') t = frameTime;
-    if (!t) return;
-    lastReport = mediaKey;
-    window.gh.mediaTime({ key: mediaKey, ...t });
+    let t = null, key = '';
+    if (mediaKey && mediaEl) {
+      key = 'm:' + mediaKey;
+      if (mediaEl.tagName === 'VIDEO') t = { cur: mediaEl.currentTime, dur: isFinite(mediaEl.duration) ? mediaEl.duration : 0, paused: mediaEl.paused };
+      else if (mediaEl.tagName === 'IFRAME') t = frameTime;
+    } else if (bgVid && bgVid.isConnected) {
+      key = bgVid.dataset.k;
+      t = { cur: bgVid.currentTime, dur: isFinite(bgVid.duration) ? bgVid.duration : 0, paused: bgVid.paused };
+    }
+    if (!t) { if (lastReport && !key) { lastReport = ''; window.gh.mediaTime(null); } return; }
+    lastReport = key;
+    window.gh.mediaTime({ key, ...t });
   }, 400);
 }
 
+// a background video follows the operator's pause and seek bar
+let bgVid = null;
+function followBg(c) {
+  const v = bgVid;
+  if (!v || !c) return;
+  if (c.seek && v.dataset.seek !== String(c.seek.n)) {
+    v.dataset.seek = String(c.seek.n);
+    const t = Math.max(0, +c.seek.t || 0), go = () => { v.currentTime = Math.min(t, v.duration || t); };
+    if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+  }
+  if (c.state === 'pause' && !v.paused) v.pause(); else if (c.state === 'play' && v.paused) v.play().catch(() => {});
+}
 function setBackground(bg) {
   const key = bg ? bg.type + '|' + bg.url : 'none';
   if (key === bgKey) return;
+  bgVid = null;
   bgKey = key;
   const host = $('bg');
   const old = [...host.children];
   if (bg && bg.url) {
     const el = document.createElement(bg.type === 'video' ? 'video' : 'img');
-    if (bg.type === 'video') { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; }
+    if (bg.type === 'video') { el.muted = true; el.loop = true; el.autoplay = true; el.playsInline = true; el.dataset.k = 'bg:' + bg.url; bgVid = el; }
     el.src = bg.url;
-    const ready = () => { requestAnimationFrame(() => el.classList.add('on')); setTimeout(() => old.forEach((o) => o.remove()), 900); };
-    if (bg.type === 'video') el.addEventListener('playing', ready, { once: true }); else el.addEventListener('load', ready, { once: true });
+    let shown = false;
+    const ready = () => { if (shown) return; shown = true; requestAnimationFrame(() => el.classList.add('on')); setTimeout(() => old.forEach((o) => o.remove()), 900); };
+    // a paused background video never fires "playing", so its first frame counts too
+    if (bg.type === 'video') { el.addEventListener('playing', ready, { once: true }); el.addEventListener('loadeddata', () => { if (el.paused) ready(); }, { once: true }); } else el.addEventListener('load', ready, { once: true });
     el.addEventListener('error', () => { el.remove(); }, { once: true });
     host.appendChild(el);
     if (bg.type === 'video') el.play().catch(() => {});
@@ -146,6 +166,7 @@ function fit(el, baseVh) {
 
 function showProjector(p) {
   setBackground(p.mode === 'black' ? null : p.bg);
+  followBg(p.bgCtl);
   $('black').classList.toggle('on', p.mode === 'black');
   $('logo').classList.toggle('on', p.mode === 'logo');
   setLogo($('logo'), p.logo);

@@ -154,8 +154,8 @@
     <div class="group qgroup">
       <div class="qhead"><b>Today's queue</b><small id="qFor" class="muted"></small><button id="qAdd" class="link" title="Pick from Media">+ Add</button><button id="qClear" class="link" hidden title="Take everything out of today's queue">Clear queue</button></div>
       <div id="qPlay" class="qplay" hidden>
-        <div class="qprow"><span class="badge live">ON SCREEN</span><b id="qpName"></b><span id="qpTime" class="qptime">–:––</span></div>
-        <div class="qprow"><button id="qpToggle" class="qptoggle" title="Pause or play the video on the projector (K)">❚❚ Pause</button><button id="qpBack" title="Back 10 seconds (Shift+←)">−10s</button><input id="qpSeek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Move forward or back in the video"><button id="qpFwd" title="Forward 10 seconds (Shift+→)">+10s</button></div>
+        <div class="qprow"><span id="qpBadge" class="badge live">ON SCREEN</span><b id="qpName"></b><span id="qpTime" class="qptime">–:––</span></div>
+        <div class="qprow"><button id="qpToggle" class="qptoggle" title="Pause or play the live video (K)">❚❚ Pause</button><button id="qpBack" title="Back 10 seconds (Shift+←)">−10s</button><input id="qpSeek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Move forward or back in the video"><button id="qpFwd" title="Forward 10 seconds (Shift+→)">+10s</button></div>
       </div>
       <div id="queue" class="bgs queue"></div>
       <div id="qEmpty" class="qempty" hidden><p class="muted small">Put the backgrounds, videos, Canva designs and files for this service here: click <b>＋</b> on them in Media or Canva &amp; files.</p><button id="qCopy" hidden></button></div>

@@ -15,7 +15,7 @@ module.exports = async (ctx) => {
   await h.snap(ctx.operator, 'videoseek-playing');
   await h.js("document.getElementById('qpToggle').click()"); await h.wait(1200);
   log('after Pause: ' + JSON.stringify(await proj()) + ' · button ' + await h.js("document.getElementById('qpToggle').textContent"));
-  await h.js("const s = document.getElementById('qpSeek'); s.value = 40; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change'));"); await h.wait(1500);
+  await h.js("{ const s = document.getElementById('qpSeek'); s.value = 40; s.dispatchEvent(new Event('input')); s.dispatchEvent(new Event('change')); }"); await h.wait(1500);
   log('after seek to 40: ' + JSON.stringify(await proj()) + ' · ' + await h.js("document.getElementById('qpTime').textContent"));
   await h.js("document.getElementById('qpToggle').click()"); await h.wait(1500);
   log('after Play: ' + JSON.stringify(await proj()));
