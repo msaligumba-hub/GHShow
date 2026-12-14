@@ -9,7 +9,7 @@ module.exports = async (ctx) => {
   await h.closeDialogs();
   log('versions: ' + JSON.stringify(await h.js("window.gh.invoke('bible-versions').then(v => v.map(x => x.abbr + ':' + x.kind + ':' + x.lang))")));
   log('bibleStyle at start: ' + JSON.stringify(await h.js('cfg.bibleStyle')));
-  await h.js("document.querySelector('[data-tab=bible]').click(); document.getElementById('bibMain').value='KJV'; document.getElementById('bibSecond').value=''; document.getElementById('bibRef').value='John 3:16'; document.getElementById('bibFind').click();");
+  await h.js("document.querySelector('[data-tab=bible]').click(); document.getElementById('bibMain').value='KJV'; document.getElementById('bibMain').dispatchEvent(new Event('change')); document.getElementById('bibSecond').value=''; document.getElementById('bibSecond').dispatchEvent(new Event('change')); document.getElementById('bibRef').value='John 3:16'; document.getElementById('bibFind').click();");
   await h.wait(1200);
   log('template row hidden: ' + await h.js("document.getElementById('tplPickRow').hidden") + ', edit look hidden: ' + await h.js("document.getElementById('tplEdit').hidden") + ', edit song hidden: ' + await h.js("document.getElementById('songEditBtn').hidden"));
   log('template picked: ' + await h.js("document.getElementById('tplPick').value + ' | ' + [...document.getElementById('tplPick').options].map(o => o.text).join(', ')"));
@@ -41,7 +41,7 @@ module.exports = async (ctx) => {
   await h.js("openSong(lib.songs[0])"); await h.wait(500);
   log('song template label: ' + await h.js("document.getElementById('tplPickRow').title + ' | ' + document.getElementById('tplPick').options[0].text + ' | edit song hidden ' + document.getElementById('songEditBtn').hidden"));
   // NASB1995 without API.Bible: asks to paste, with the Lockman credit line filled in
-  await h.js("document.querySelector('[data-tab=bible]').click(); document.getElementById('bibMain').value='NASB1995'; document.getElementById('bibRef').value='John 3:16'; document.getElementById('bibFind').click();"); await h.wait(1200);
+  await h.js("document.querySelector('[data-tab=bible]').click(); document.getElementById('bibMain').value='NASB1995'; document.getElementById('bibMain').dispatchEvent(new Event('change')); document.getElementById('bibRef').value='John 3:16'; document.getElementById('bibFind').click();"); await h.wait(1200);
   log('NASB1995: ' + await h.js("document.getElementById('bibMsg').textContent + ' | paste open ' + document.getElementById('pasteDlg').open + ' | ' + document.getElementById('pvVersion').value + ' | ' + document.getElementById('pvCopy').value"));
   await h.js("document.getElementById('pvText').value = '16 For God so loved the world, that He gave His only begotten Son, that whoever believes in Him shall not perish, but have eternal life.'; document.getElementById('pvSave').click();"); await h.wait(1200);
   h.key('Space'); await h.wait(1500);

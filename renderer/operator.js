@@ -394,7 +394,7 @@ function drawTplPick() {
   $('tplEdit').title = isBib ? 'Change the font size and look of all Bible verses' : 'Change the look of this song';
   if (ok) $('songEditBtn').textContent = lib.songEdits && lib.songEdits[song.id] ? 'Edit song… (changed on this PC)' : 'Edit song…';
   if (!ok && !isBib) return;
-  const own = isBib ? cfg.bibleStyle : (cfg.songStyles || {})[song.id];
+  const own = isBib ? (isDefaultBible(cfg.bibleStyle) ? null : cfg.bibleStyle) : (cfg.songStyles || {})[song.id];
   const cur = !own ? '' : own.ref ? own.ref : '__own';
   const opt = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
   $('tplPick').innerHTML = (isBib ? opt('', 'Default Bible look') + (own && !own.ref ? opt('__own', 'Own Bible look') : '')
@@ -405,7 +405,7 @@ function drawTplPick() {
 $('tplPick').onchange = async () => {
   const v = $('tplPick').value; if (v === '__own') return;
   if (song && song.kind === 'bible') {
-    cfg = await window.gh.invoke('set-config', { bibleStyle: v ? { ref: v } : null });
+    cfg = await window.gh.invoke('set-config', { bibleStyle: v ? { ref: v } : { ...BIBLE_DEFAULT } });
     drawTplPick(); send(); toast(v ? `Bible verses now use ${v}.` : 'Bible verses use the default look.');
     return;
   }
@@ -1114,6 +1114,9 @@ async function loadFonts() {
   catch (e) { sysFonts = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana']; }
   return sysFonts;
 }
+// GH Show's own Bible look (same as DEFAULT_CONFIG.bibleStyle in main.js)
+const BIBLE_DEFAULT = { tpl: 'Scripture', size: 'S', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false };
+const isDefaultBible = (st) => !st || (!st.ref && Object.keys(BIBLE_DEFAULT).every((k) => k === 'tpl' || st[k] === BIBLE_DEFAULT[k]) && !st.px && !st.box && !st.bg && (!st.align || st.align === 'Center') && !st.scale);
 // the Bible look to start editing from (Scripture when none was chosen yet)
 function bibleDraft() { const st = resolveStyle(cfg.bibleStyle); return st ? st : { ...STYLE_TPLS[4][2], tpl: STYLE_TPLS[4][0] }; }
 const ST_SAMPLE = { song: ['Amazing grace! How sweet the sound', 'That saved a wretch like me!'], bible: ['John 3:16', 'For God so loved the world, that He gave His only begotten Son…'] };
