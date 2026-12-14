@@ -6,7 +6,7 @@
 'use strict';
 
 const BOOKS = [[/bilang/i, 3], [/cronica/i, 12], [/ezra/i, 14], [/nehemias/i, 15]];
-const LINE_W = 70, PART_LINES = 13;   // about what fits on one slide at a readable size
+const LINE_W = 70, PART_LINES = 14;   // about what fits on one slide at a readable size
 
 const clean = (s) => s
   .replace(/<sup>\[<\/sup>\[<sup>[a-z]+<\/sup>\]\([^)]*\)<sup>\]<\/sup>/gi, '')   // footnote links like [a]
@@ -85,4 +85,35 @@ function fill(data, md) {
   return { added, skipped, stillMissing };
 }
 
-module.exports = { parse, toText, fill, clean };
+
+// Tables in the main file that kept their words but lost their rows ("Lipi Pinuno Ruben Elizur na anak ni Sedeur Simeon …").
+// Each is set out a row per line, the same way as the tables in the Missing Verses file. Words and their order stay as they are.
+const TRIBES = /(?=\b(?:Ruben|Simeon|Juda|Isacar|Zebulun|Efraim|Manases|Benjamin|Dan|Asher|Gad|Neftali)\s)/;
+const TABLES = [   // [book index, chapter, verse, kind, rows expected]
+  [3, 1, 5, 'tribes', 12], [3, 1, 20, 'tribes', 12], [3, 2, 3, 'tribes', 3], [3, 2, 10, 'tribes', 3], [3, 2, 18, 'tribes', 3],
+  [3, 2, 25, 'tribes', 3], [3, 13, 4, 'tribes', 12], [3, 34, 19, 'tribes', 10], [15, 12, 12, 'pairs', 21],
+];
+function tidyTables(data) {
+  const done = [];
+  for (const [b, c, v, kind, rows] of TABLES) {
+    const ch = data.books[b][c - 1], t = ch[v - 1];
+    if (!t || t.includes('\n')) throw new Error(`${b}:${c}:${v} is not a run-on table`);
+    const cut = t.indexOf(': ');
+    const intro = cut >= 0 ? t.slice(0, cut + 1) : '';
+    let rest = cut >= 0 ? t.slice(cut + 2) : t;
+    const lines = intro ? [intro] : [];
+    const head = rest.match(/^Lipi (Pinuno|Bilang) /);
+    if (head) { lines.push('Lipi – ' + head[1]); rest = rest.slice(head[0].length); }
+    let body;
+    if (kind === 'tribes') body = rest.split(TRIBES).map((r) => { const m = r.trim().match(/^(\S+) (.*?)(?: ([\d,]+))?$/); return m ? [m[1], m[2], m[3]].filter(Boolean).join(' – ') : r; });
+    else { const w = rest.trim().split(/\s+/); body = []; for (let i = 0; i < w.length; i += 2) body.push(w[i] + ' – ' + w[i + 1]); }
+    if (body.length !== rows || body.some((r) => !/ – /.test(r) || /undefined/.test(r))) throw new Error(`${b}:${c}:${v}: expected ${rows} rows, got ${body.length}`);
+    const before = t.replace(/\s+/g, ''), after = [...lines, ...body].join(' ').replace(/ – /g, ' ').replace(/\s+/g, '');
+    if (before !== after) throw new Error(`${b}:${c}:${v}: words changed while setting out the table`);
+    ch[v - 1] = toText([...lines, ...body]);
+    done.push(`${b}:${c}:${v}`);
+  }
+  return done;
+}
+
+module.exports = { parse, toText, fill, clean, tidyTables, TABLES };

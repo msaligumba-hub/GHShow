@@ -15,5 +15,6 @@ if (missing) {
   report.versesAdded = r.added.length; report.stillMissing = r.stillMissing;
   report.versesMissing = r.stillMissing.length;
 }
+report.tablesSetOut = require('./mbb_missing').tidyTables(data).length;
 fs.writeFileSync(dst, zlib.gzipSync(JSON.stringify(data), { level: 9 }));
 console.log(dst, report);

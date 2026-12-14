@@ -13,3 +13,5 @@ left out (Numbers 7:12-89 and 33:15-56, 1 Chronicles 11:26-47 and 25:9-31, Ezra 
 added from the church's second file, "Missing Verses" (scripts/mbb_missing.js). There, as printed in the
 Magandang Balita Biblia, a list is one passage under its first verse number (for example Ezra 2:3-20), and a
 long list is shown a few lines at a time.
+Nine tables whose rows ran together in the church's file (Numbers 1:5-16, 1:20-43, 2:3-8, 2:10-15, 2:18-23,
+2:25-30, 13:4-15, 34:19-28; Nehemiah 12:12-21) are set out a row per line; their words are unchanged.

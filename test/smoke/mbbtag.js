@@ -30,6 +30,11 @@ module.exports = async (ctx) => {
   h.key('Space'); await h.wait(1500);
   log('projector Ezra 2:3-20: ' + await proj());
   await h.snap(h.projector(), 'mbbtag-ezra');
+  log('Bilang 1:5-16 + KJV: ' + await find('MBBTAG', 'KJV', 'Bilang 1:5'));
+  h.key('Space'); await h.wait(1500);
+  log('projector Bilang 1:5-16: ' + await proj());
+  await h.snap(h.projector(), 'mbbtag-bilang1');
+  log('Nehemias 12:12: ' + await find('MBBTAG', '', 'Nehemias 12:12'));
   log('1 Cronica 11:30: ' + await find('MBBTAG', '', '1 Cronica 11:30'));
   log('Nehemias 7:8-73: ' + await find('MBBTAG', '', 'Nehemias 7:8-73'));
   log('Mga Bilang 33:50-56: ' + await find('MBBTAG', '', 'Bilang 33:50-56'));
