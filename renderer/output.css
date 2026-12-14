@@ -49,6 +49,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;cursor
 .bib.bpos-top .bcols{align-content:start}
 .bib.bpos-lower .bcols{align-content:end}
 .bib.bpos-custom .bcols{align-content:center}
+.bcopy:empty{display:none}
 .bcopy{font-size:1.5vh;color:rgba(255,255,255,.65);text-align:center;margin-top:1.6vh;text-shadow:none}
 /* announcement slides */
 .sld{align-items:center;justify-content:center;text-align:center;gap:2.4vh}

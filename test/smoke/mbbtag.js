@@ -39,5 +39,6 @@ module.exports = async (ctx) => {
   log('Nehemias 7:8-73: ' + await find('MBBTAG', '', 'Nehemias 7:8-73'));
   log('Mga Bilang 33:50-56: ' + await find('MBBTAG', '', 'Bilang 33:50-56'));
   log('Awit 23 (whole chapter): ' + await find('MBBTAG', 'ASND', 'Awit 23'));
+  log('Credits: ' + await h.js("drawBibleSettings(), document.getElementById('bibCredits').innerText"));
   log('Settings file list: "' + await h.js("drawBibleSettings(), document.getElementById('bibFileList').textContent") + '"');
 };

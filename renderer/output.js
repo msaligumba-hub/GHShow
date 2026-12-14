@@ -245,7 +245,7 @@ function showBible(b, p) {
       const t = document.createElement('div'); t.className = 'bt'; t.textContent = x.text;
       c.append(v, t); return c;
     }));
-    $('bCopy').textContent = (b.copyright || []).join('  ·  ');
+    $('bCopy').textContent = '';   // credits are listed in ⚙ Settings → Bibles, not on the slide (Mark, Dec 14 2026)
     // largest size that fits: the chosen size, made smaller only when the verse is too long
     const base = p.style ? (st.px ? st.px / 10.8 : (STYLE_SIZE[st.size] || 7.5) * (st.scale || 1)) : ({ Small: 4.4, Medium: 5.2, Large: 6, 'Extra large': 7 }[p.textSize] || 6);
     let size = b.b ? base * 0.8 : base;

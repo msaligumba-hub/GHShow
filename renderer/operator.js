@@ -912,6 +912,10 @@ function drawBibleSettings() {
   $('apiList').innerHTML = apiList.map((b) => `<label class="check"><input type="checkbox" data-bid="${esc(b.id)}" ${on.has(b.id) ? 'checked' : ''}> <b>${esc(b.abbr)}</b> ${esc(b.name)} <span class="muted small">${esc(b.lang)}</span></label>`).join('');
   $('apiSave').hidden = !apiList.length;
   const files = (bibleVersions || []).filter((v) => v.added);
+  // credits for every version, since slides show none: built in and added from a file, online, pasted
+  const seen = new Set();
+  $('bibCredits').innerHTML = (bibleVersions || []).filter((v) => !seen.has(v.abbr) && seen.add(v.abbr) && (v.kind !== 'paste' || v.copyright))
+    .map((v) => `<p><b>${esc(v.abbr)}</b> ${esc(v.name)}: ${esc(v.copyright || (v.kind === 'online' ? 'Copyright as given by API.Bible for this version.' : 'Public domain.'))}</p>`).join('');
   $('bibFileList').innerHTML = files.map((v) => `<div class="filebib"><b>${esc(v.abbr)}</b> ${esc(v.name)} <button class="link" data-rmbib="${esc(v.abbr)}" title="Take ${esc(v.abbr)} off this computer">Remove</button></div>`).join('');
 }
 $('bibFileAdd').onclick = async () => {

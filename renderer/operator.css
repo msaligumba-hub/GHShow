@@ -381,3 +381,4 @@ button.chip{cursor:pointer;font:inherit}
 .pvtext .pvweb{display:flex;flex-direction:column;gap:2px;font-size:12px}.pvtext .pvweb small{font-size:9px;color:var(--mute);font-weight:500}
 html.light .queue .qt{background:#fff}
 .mview button.on,.flist .qadd.on{background:transparent}
+.credits p{margin:2px 0}
