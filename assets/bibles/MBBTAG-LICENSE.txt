@@ -1,0 +1,12 @@
+Magandang Balita Biblia (2005 revised edition)
+© 2005 Philippine Bible Society. Used with permission.
+
+Greater Heights Church has the Philippine Bible Society's permission to use this text, including public use
+(confirmed by the church, December 2026). It is included in GH Show under that permission only; it is not
+an open license, so do not copy this file into other projects without your own permission from the
+Philippine Bible Society.
+
+Converted with scripts/make_mbbtag.js from the church's own file. In 14 chapters with lists or tables
+(Numbers 1, 7, 13, 33; 1 Chronicles 11, 12, 19, 24, 25; Ezra 2; Nehemiah 7, 10; Matthew 1; Luke 3) the
+verse numbers were put back where that file had lost them. 299 verses in lists that the file left out
+(for example Ezra 2:3-70 and Numbers 7:12-89) are marked as missing, and GH Show says so when they are asked for.
