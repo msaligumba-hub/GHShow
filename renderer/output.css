@@ -42,7 +42,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;cursor
 .bcols{flex:1;min-height:0;display:grid;gap:4vw;align-items:start;align-content:center}
 .bcols.two{grid-template-columns:1fr 1fr}
 .bcol{display:flex;flex-direction:column;gap:1.4vh;min-height:0}
-.bcol .bt{font-weight:600;line-height:1.3;text-wrap:pretty}
+.bcol .bt{font-weight:600;line-height:1.3;text-wrap:pretty;white-space:pre-line}   /* lists in a verse (MBBTAG Ezra 2) keep their lines */
 .bcol .bv{font-size:2.2vh;font-weight:700;color:#9db7ff;letter-spacing:.08em}
 .bib.eff-none .bcols{text-shadow:none}
 .bib.eff-outline .bcols{text-shadow:none;-webkit-text-stroke:.12vh rgba(0,0,0,.9);paint-order:stroke fill}

@@ -1,4 +1,4 @@
-// MBBTAG built in: version list, Tagalog beside KJV with the PBS credit line, fixed list chapters, a verse the file left out.
+// MBBTAG built in: version list, Tagalog beside KJV with the PBS credit line, fixed list chapters, the lists added from the church's Missing Verses file (shown a part at a time).
 module.exports = async (ctx) => {
   const h = require('./helpers')(ctx);
   const fs = require('fs'), path = require('path');
@@ -17,6 +17,22 @@ module.exports = async (ctx) => {
   log('Mateo 1:18-21: ' + await find('MBBTAG', '', 'Mateo 1:18-21'));
   log('Lucas 3:21-23: ' + await find('MBBTAG', '', 'Lucas 3:21-23'));
   log('Ezra 2:5: ' + await find('MBBTAG', '', 'Ezra 2:5'));
+  log('Ezra 2 (whole chapter): ' + await find('MBBTAG', 'KJV', 'Ezra 2'));
+  log('Bilang 7:12: ' + await find('MBBTAG', 'KJV', 'Bilang 7:12'));
+  h.key('Space'); await h.wait(1500);
+  const proj = () => h.projector().webContents.executeJavaScript("document.getElementById('bRef').textContent + ' | lines ' + [...document.querySelectorAll('#bCols .bt')].map(t => t.textContent.split('\\n').length + ' size ' + t.style.fontSize).join(' || ') + ' | ' + document.querySelector('#bCols .bt').textContent.slice(0, 120).replace(/\\n/g, ' / ')");
+  log('projector 7:12 part 1: ' + await proj());
+  await h.snap(h.projector(), 'mbbtag-list1');
+  await h.js('next()'); await h.wait(1500);
+  log('projector 7:12 part 2: ' + await proj());
+  await h.snap(h.projector(), 'mbbtag-list2');
+  log('Ezra 2:5 alone: ' + await find('MBBTAG', '', 'Ezra 2:5'));
+  h.key('Space'); await h.wait(1500);
+  log('projector Ezra 2:3-20: ' + await proj());
+  await h.snap(h.projector(), 'mbbtag-ezra');
+  log('1 Cronica 11:30: ' + await find('MBBTAG', '', '1 Cronica 11:30'));
+  log('Nehemias 7:8-73: ' + await find('MBBTAG', '', 'Nehemias 7:8-73'));
+  log('Mga Bilang 33:50-56: ' + await find('MBBTAG', '', 'Bilang 33:50-56'));
   log('Awit 23 (whole chapter): ' + await find('MBBTAG', 'ASND', 'Awit 23'));
   log('Settings file list: "' + await h.js("drawBibleSettings(), document.getElementById('bibFileList').textContent") + '"');
 };

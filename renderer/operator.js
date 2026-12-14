@@ -774,14 +774,20 @@ async function bibleItem(ref, a, b) {
   const parsed = await window.gh.invoke('bible-parse', ref);
   const enRef = parsed ? parsed.label : ref;
   const copyright = [pa.copyright, pb && pb.copyright].filter(Boolean);
-  const slides = pa.verses.map((v, i) => {
+  // a long list in one verse (MBBTAG Ezra 2:3-20) is split by a blank line into a few slides with the same verse number
+  const slides = pa.verses.flatMap((v) => {
     const w = pb && pb.verses.find((x) => x.n === v.n);
-    return {
-      part: pa.ref, label: verseLabel(pa.ref, v.n, v.to), first: i === 0, key: '',
-      lines: [v.text], rows: [{ c: '', w: v.text }, ...(w ? [{ c: '', w: w.text }] : [])],
-      bible: { ref: verseLabel(pa.ref, v.n, v.to), refB: pb ? verseLabel(pb.ref, v.n, v.to) : '', a: { abbr: pa.abbr, text: v.text, fums: pa.fums }, b: w ? { abbr: pb.abbr, text: w.text, fums: pb.fums } : null, copyright },
-    };
+    const parts = String(v.text).split(/\n\n+/), wParts = w ? String(w.text).split(/\n\n+/) : [];
+    return parts.map((text, k) => {
+      const wt = !w ? '' : wParts.length === parts.length ? wParts[k] : k === 0 ? w.text : '';
+      return {
+        part: pa.ref, label: verseLabel(pa.ref, v.n, v.to) + (parts.length > 1 ? ` (${k + 1}/${parts.length})` : ''), key: '',
+        lines: [text], rows: [{ c: '', w: text }, ...(wt ? [{ c: '', w: wt }] : [])],
+        bible: { ref: verseLabel(pa.ref, v.n, v.to), refB: pb ? verseLabel(pb.ref, v.n, v.to) : '', a: { abbr: pa.abbr, text, fums: pa.fums }, b: wt ? { abbr: pb.abbr, text: wt, fums: pb.fums } : null, copyright },
+      };
+    });
   });
+  slides.forEach((s, i) => { s.first = i === 0; });
   const stale = pa.stale || (pb && pb.stale);
   return { id: `bible|${enRef}|${a}|${b || ''}`, kind: 'bible', title: pb ? `${pa.ref} · ${pb.ref}` : pa.ref, sub: [a, pb && b].filter(Boolean).join(' + ') + (stale ? ' · saved copy (offline)' : ''), entry: { t: 'bible', ref: enRef, a, b: pb ? b : '' }, slides };
 }

@@ -8,5 +8,8 @@ Philippine Bible Society.
 
 Converted with scripts/make_mbbtag.js from the church's own file. In 14 chapters with lists or tables
 (Numbers 1, 7, 13, 33; 1 Chronicles 11, 12, 19, 24, 25; Ezra 2; Nehemiah 7, 10; Matthew 1; Luke 3) the
-verse numbers were put back where that file had lost them. 299 verses in lists that the file left out
-(for example Ezra 2:3-70 and Numbers 7:12-89) are marked as missing, and GH Show says so when they are asked for.
+verse numbers were put back where that file had lost them. The 299 verses in lists and tables that the file
+left out (Numbers 7:12-89 and 33:15-56, 1 Chronicles 11:26-47 and 25:9-31, Ezra 2:3-70, Nehemiah 7:8-73) were
+added from the church's second file, "Missing Verses" (scripts/mbb_missing.js). There, as printed in the
+Magandang Balita Biblia, a list is one passage under its first verse number (for example Ezra 2:3-20), and a
+long list is shown a few lines at a time.
