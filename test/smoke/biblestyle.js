@@ -40,13 +40,17 @@ module.exports = async (ctx) => {
   // songs keep their own template picker
   await h.js("openSong(lib.songs[0])"); await h.wait(500);
   log('song template label: ' + await h.js("document.getElementById('tplPickRow').title + ' | ' + document.getElementById('tplPick').options[0].text + ' | edit song hidden ' + document.getElementById('songEditBtn').hidden"));
-  // NASB1995 without API.Bible: asks to paste, with the Lockman credit line filled in
-  await h.js("document.querySelector('[data-tab=bible]').click(); document.getElementById('bibMain').value='NASB1995'; document.getElementById('bibMain').dispatchEvent(new Event('change')); document.getElementById('bibRef').value='John 3:16'; document.getElementById('bibFind').click();"); await h.wait(1200);
-  log('NASB1995: ' + await h.js("document.getElementById('bibMsg').textContent + ' | paste open ' + document.getElementById('pasteDlg').open + ' | ' + document.getElementById('pvVersion').value + ' | ' + document.getElementById('pvCopy').value"));
-  await h.js("document.getElementById('pvText').value = '16 For God so loved the world, that He gave His only begotten Son, that whoever believes in Him shall not perish, but have eternal life.'; document.getElementById('pvSave').click();"); await h.wait(1200);
+  // NASB1995 is built in: no pasting, the church's own text, no credit line on the slide
+  await h.js("document.querySelector('[data-tab=bible]').click(); document.getElementById('bibMain').value='NASB1995'; document.getElementById('bibMain').dispatchEvent(new Event('change'));"); await h.wait(1200);
+  await h.js("document.getElementById('bibRef').value='John 3:16'; document.getElementById('bibFind').click();"); await h.wait(1200);
+  log('NASB1995: ' + await h.js("document.getElementById('bibMsg').textContent + ' | paste open ' + document.getElementById('pasteDlg').open"));
   h.key('Space'); await h.wait(1500);
-  log('NASB1995 pasted: ' + await h.js("document.getElementById('bibMsg').textContent") + ' | projector copyright: ' + await h.projector().webContents.executeJavaScript("document.getElementById('bCopy').textContent"));
+  log('NASB1995 projector: ' + await h.projector().webContents.executeJavaScript("document.querySelector('.bcol .bt').textContent.slice(0,80) + ' | copyright [' + document.getElementById('bCopy').textContent + ']'"));
   await h.snap(h.projector(), 'biblestyle-nasb1995');
+  await h.js("document.getElementById('bibRef').value='Genesis 1:16'; document.getElementById('bibFind').click();"); await h.wait(1200);
+  h.key('Space'); await h.wait(1200);
+  log('NASB1995 Gen 1:16: ' + await h.projector().webContents.executeJavaScript("document.querySelector('.bcol .bt').textContent"));
+  await h.snap(h.projector(), 'biblestyle-nasb-brackets');
   log('versions after: ' + JSON.stringify(await h.js("window.gh.invoke('bible-versions').then(v => v.filter(x => x.kind !== 'built-in').map(x => x.abbr + ' · ' + x.name))")));
   // ASND is built in: Tagalog next to KJV, with Biblica's credit line, and a joined verse (Levitico 11:4-8)
   await h.js("document.getElementById('bibMain').value='ASND'; document.getElementById('bibMain').dispatchEvent(new Event('change')); document.getElementById('bibSecond').value='KJV'; document.getElementById('bibSecond').dispatchEvent(new Event('change'));"); await h.wait(1500);

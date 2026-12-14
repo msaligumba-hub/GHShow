@@ -1,0 +1,7 @@
+NASB1995.json.gz — New American Standard Bible, 1995 edition
+Scripture quotations taken from the (NASB®) New American Standard Bible®, Copyright © 1960, 1971, 1977, 1995
+by The Lockman Foundation. Used by permission. All rights reserved. www.lockman.org
+
+Built from the church's own NASB 1995 file (Greater Heights Church has permission to use it; Dec 14 2026)
+with scripts/make_nasb.js. Verses only; headings and footnotes left out. Words in [brackets] are the file's marks
+for words the translators supplied (printed in italics); they are kept as given.
