@@ -59,10 +59,10 @@ Export writes a FreeShow `.project`, FreeShow `.show` files, ChordPro or plain t
 ## Bible and slides
 
 **Bible tab**: type a reference in English or Tagalog (*John 3:16-18*, *Juan 3:16*, *1 Cor 13:4-7*, *Awit 23*), pick a main version and one to show side by side.
-- Built in and offline: **KJV, ASV, BSB** (Berean Standard Bible) and **Ang Dating Biblia (1905)** — all public domain.
+- Built in and offline: **KJV, ASV, BSB** (Berean Standard Bible) and **Ang Dating Biblia (1905)** — all public domain — and **ASND**, Ang Salita ng Diyos (2025), which Biblica shares free under CC BY-SA 4.0 (its credit line shows under the verse; see assets/bibles/ASND-LICENSE.txt).
 - **NASB, NKJV** and other copyrighted versions come from [API.Bible](https://api.bible) with your own free key (⚙ Settings → Bibles). Verses are kept on this computer for 30 days, as API.Bible's terms allow; **Prepare this service for offline** saves a service's verses ahead of time.
 - **TPT** and other versions that can't be built in: **Paste a verse** — copy from your Bible app; GH Show keeps it and shows the copyright line.
-- **NASB1995, MBBTAG** (Magandang Balita Biblia) and **ASND** (Ang Salita ng Diyos) are always in the version list. NASB1995 is on API.Bible (tick it in ⚙ Settings → Bibles). MBBTAG and ASND can't be had with a free API.Bible key, so they use **Paste a verse**; each comes with its publisher's credit line.
+- **NASB1995** and **MBBTAG** (Magandang Balita Biblia) are always in the version list. NASB1995 is on API.Bible (tick it in ⚙ Settings → Bibles). MBBTAG isn't on API.Bible, so it uses **Paste a verse**; each comes with its publisher's credit line.
 - **The look of Bible verses**: above a passage, **Template** gives all Bible verses one of the text styles (or one of your own), and **Edit look…** changes the font size, font, boldness, color, ALL CAPS, shadow or outline, alignment and where the verse sits. Long verses still shrink to fit the screen.
 
 **Slides tab**: welcome, announcement, sermon points, offering… with their own background if you like.
@@ -119,7 +119,7 @@ Media tab → **▶ YouTube or Facebook link…** → paste the link (Share → 
 
 ## Built so far
 
-Everything from the plan: operator window, projector, stage screen with chords, GH Song Book sync and set lists, backgrounds and moving backgrounds, shortcuts you can change, practice mode, crash recovery, local and Google Drive backups, FreeShow import and export, Bibles (KJV, ASV, BSB, ADB built in; more with an API.Bible key), slides and countdown, media with cue-first, folders, filters and a day's queue, Canva designs, PowerPoint, PDF and Word files, set list editing, text styles and templates, themes, logo, OBS links, phone remotes and quick messages.
+Everything from the plan: operator window, projector, stage screen with chords, GH Song Book sync and set lists, backgrounds and moving backgrounds, shortcuts you can change, practice mode, crash recovery, local and Google Drive backups, FreeShow import and export, Bibles (KJV, ASV, BSB, ADB and ASND built in; more with an API.Bible key), slides and countdown, media with cue-first, folders, filters and a day's queue, Canva designs, PowerPoint, PDF and Word files, set list editing, text styles and templates, themes, logo, OBS links, phone remotes and quick messages.
 
 ## For developers
 

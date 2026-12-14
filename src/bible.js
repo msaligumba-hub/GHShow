@@ -1,4 +1,4 @@
-// GH Show — Bibles: built-in public-domain versions, API.Bible (NASB, NKJV…) and pasted verses (TPT).
+// GH Show — Bibles: built-in public-domain and openly licensed versions (ASND, CC BY-SA), API.Bible (NASB, NKJV…) and pasted verses (TPT).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -89,10 +89,17 @@ function getBuiltIn(dir, abbr, r) {
   const ch = (d.books[r.book] || [])[r.chapter - 1];
   if (!ch) throw new Error(`${refLabel(r, d.lang)} is not in the ${d.abbr}.`);
   const from = r.from || 1, to = r.from ? r.to : ch.length;
+  // some versions join verses ("4-8"): the words are under the first number and the others are empty
+  let start = from;
+  while (start > 1 && !ch[start - 1]) start--;
   const verses = [];
-  for (let v = from; v <= Math.min(to, ch.length); v++) verses.push({ n: v, text: ch[v - 1] });
+  for (let v = start; v <= Math.min(to, ch.length); v++) {
+    if (!ch[v - 1]) continue;
+    let end = v; while (end < ch.length && ch[end] === '') end++;
+    verses.push(end > v ? { n: v, to: end, text: ch[v - 1] } : { n: v, text: ch[v - 1] });
+  }
   if (!verses.length) throw new Error(`${refLabel(r, d.lang)} is not in the ${d.abbr}.`);
-  return { abbr: d.abbr, name: d.name, lang: d.lang, ref: refLabel({ ...r, from, to: Math.min(to, ch.length) }, d.lang), verses, copyright: '', chapterLength: ch.length };
+  return { abbr: d.abbr, name: d.name, lang: d.lang, ref: refLabel({ ...r, from, to: Math.min(to, ch.length) }, d.lang), verses, copyright: d.license && d.license !== 'Public domain' ? d.license : '', chapterLength: ch.length };
 }
 
 /* ---------- API.Bible ---------- */

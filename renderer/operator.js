@@ -766,7 +766,7 @@ async function sync(quiet) {
 
 /* ---------------- Bible ---------------- */
 
-const verseLabel = (ref, n) => `${String(ref).replace(/:[\d-]+$/, '')}:${n}`;
+const verseLabel = (ref, n, to) => `${String(ref).replace(/:[\d-]+$/, '')}:${n}${to ? '-' + to : ''}`;
 async function bibleItem(ref, a, b) {
   const pa = await window.gh.invoke('bible-get', { abbr: a, ref });
   let pb = null;
@@ -777,9 +777,9 @@ async function bibleItem(ref, a, b) {
   const slides = pa.verses.map((v, i) => {
     const w = pb && pb.verses.find((x) => x.n === v.n);
     return {
-      part: pa.ref, label: verseLabel(pa.ref, v.n), first: i === 0, key: '',
+      part: pa.ref, label: verseLabel(pa.ref, v.n, v.to), first: i === 0, key: '',
       lines: [v.text], rows: [{ c: '', w: v.text }, ...(w ? [{ c: '', w: w.text }] : [])],
-      bible: { ref: verseLabel(pa.ref, v.n), refB: pb ? verseLabel(pb.ref, v.n) : '', a: { abbr: pa.abbr, text: v.text, fums: pa.fums }, b: w ? { abbr: pb.abbr, text: w.text, fums: pb.fums } : null, copyright },
+      bible: { ref: verseLabel(pa.ref, v.n, v.to), refB: pb ? verseLabel(pb.ref, v.n, v.to) : '', a: { abbr: pa.abbr, text: v.text, fums: pa.fums }, b: w ? { abbr: pb.abbr, text: w.text, fums: pb.fums } : null, copyright },
     };
   });
   const stale = pa.stale || (pb && pb.stale);

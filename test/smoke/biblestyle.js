@@ -48,4 +48,15 @@ module.exports = async (ctx) => {
   log('NASB1995 pasted: ' + await h.js("document.getElementById('bibMsg').textContent") + ' | projector copyright: ' + await h.projector().webContents.executeJavaScript("document.getElementById('bCopy').textContent"));
   await h.snap(h.projector(), 'biblestyle-nasb1995');
   log('versions after: ' + JSON.stringify(await h.js("window.gh.invoke('bible-versions').then(v => v.filter(x => x.kind !== 'built-in').map(x => x.abbr + ' · ' + x.name))")));
+  // ASND is built in: Tagalog next to KJV, with Biblica's credit line, and a joined verse (Levitico 11:4-8)
+  await h.js("document.getElementById('bibMain').value='ASND'; document.getElementById('bibMain').dispatchEvent(new Event('change')); document.getElementById('bibSecond').value='KJV'; document.getElementById('bibSecond').dispatchEvent(new Event('change'));"); await h.wait(1500);
+  await h.js("document.getElementById('bibRef').value='Juan 3:16'; document.getElementById('bibFind').click();"); await h.wait(1500);
+  h.key('Space'); await h.wait(1500);
+  log('ASND + KJV: ' + await h.js("document.getElementById('bibMsg').textContent") + ' | ' + await h.projector().webContents.executeJavaScript("document.getElementById('bRef').textContent + ' | ' + [...document.querySelectorAll('#bCols .bt')].map(t => t.textContent.slice(0, 60)).join(' || ') + ' | ' + document.getElementById('bCopy').textContent"));
+  await h.snap(h.projector(), 'biblestyle-asnd');
+  await h.js("document.getElementById('bibSecond').value=''; document.getElementById('bibSecond').dispatchEvent(new Event('change'));"); await h.wait(1500);
+  await h.js("document.getElementById('bibRef').value='Levitico 11:4-6'; document.getElementById('bibFind').click();"); await h.wait(1500);
+  h.key('Space'); await h.wait(1200);
+  await h.snap(h.projector(), 'biblestyle-asnd-joined');
+  log('ASND Levitico 11:5: ' + await h.js("document.getElementById('bibMsg').textContent + ' | ' + slides.map(s => s.label).join(', ')"));
 };

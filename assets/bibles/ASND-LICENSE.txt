@@ -1,0 +1,9 @@
+ASND.json.gz — Ang Salita ng Diyos (Tagalog Contemporary Bible), 2025 edition
+Copyright © 2009, 2011, 2014, 2025 by Biblica, Inc.
+
+This work is made available under the Creative Commons Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0):
+http://creativecommons.org/licenses/by-sa/4.0
+
+The original work by Biblica, Inc. is available for free at www.biblica.com and open.bible.
+This file is a conversion of that text (verses only; headings and footnotes left out) made with scripts/make_asnd.py,
+and it is shared under the same CC BY-SA 4.0 license. Biblica® is a trademark of Biblica, Inc.
