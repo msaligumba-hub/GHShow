@@ -106,7 +106,8 @@ function shiftFor(s) {
 function keyFor(s) { if (!s || s.kind) return ''; const k = shiftFor(s); return s.key ? S.keyName(s.key, k) || s.key : ''; }
 function bgObj(sl) {
   const st = sl && !sl.bible && !sl.slide ? songStyle(liveSong) : null;
-  const want = (sl && sl.bg) || (sl && sl.bible && cfg.bibleBackground) || (st && st.bg) || cfg.background;
+  const bst = sl && sl.bible ? resolveStyle(cfg.bibleStyle) : null;
+  const want = (sl && sl.bg) || (sl && sl.bible && (cfg.bibleBackground || (bst && bst.bg))) || (st && st.bg) || cfg.background;
   if (want && want.media) { const m = mediaLib.items.find((x) => x.id === want.media); if (m) return { type: m.type, url: m.url }; }
   const f = want && bgs.find((b) => b.file === want.file);
   return f ? { type: f.type, url: f.url } : null;
@@ -385,25 +386,35 @@ function openSong(s) {
 }
 // "Template" above a song: one click gives every slide of the song that look
 function drawTplPick() {
-  const ok = song && !song.kind;
-  $('tplPickRow').hidden = $('tplEdit').hidden = $('songEditBtn').hidden = !ok;
+  const ok = song && !song.kind, isBib = !!(song && song.kind === 'bible');
+  $('songEditBtn').hidden = !ok;
+  $('tplPickRow').hidden = $('tplEdit').hidden = !(ok || isBib);
+  $('tplPickRow').title = isBib ? 'Template for all Bible verses' : 'Template for this song';
+  $('tplPick').setAttribute('aria-label', isBib ? 'Template for all Bible verses' : 'Template for this song');
+  $('tplEdit').title = isBib ? 'Change the font size and look of all Bible verses' : 'Change the look of this song';
   if (ok) $('songEditBtn').textContent = lib.songEdits && lib.songEdits[song.id] ? 'Edit song… (changed on this PC)' : 'Edit song…';
-  if (!ok) return;
-  const own = (cfg.songStyles || {})[song.id];
+  if (!ok && !isBib) return;
+  const own = isBib ? cfg.bibleStyle : (cfg.songStyles || {})[song.id];
   const cur = !own ? '' : own.ref ? own.ref : '__own';
   const opt = (v, l) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(l)}</option>`;
-  $('tplPick').innerHTML = opt('', 'Default (all songs)') + (own && !own.ref ? opt('__own', 'Own look for this song') : '')
+  $('tplPick').innerHTML = (isBib ? opt('', 'Default Bible look') + (own && !own.ref ? opt('__own', 'Own Bible look') : '')
+    : opt('', 'Default (all songs)') + (own && !own.ref ? opt('__own', 'Own look for this song') : ''))
     + ((cfg.myTemplates || []).length ? `<optgroup label="My templates">${cfg.myTemplates.map((t) => opt(t.name, t.name)).join('')}</optgroup>` : '')
     + `<optgroup label="Built in">${STYLE_TPLS.map((t) => opt(t[0], t[0])).join('')}</optgroup>`;
 }
 $('tplPick').onchange = async () => {
   const v = $('tplPick').value; if (v === '__own') return;
+  if (song && song.kind === 'bible') {
+    cfg = await window.gh.invoke('set-config', { bibleStyle: v ? { ref: v } : null });
+    drawTplPick(); send(); toast(v ? `Bible verses now use ${v}.` : 'Bible verses use the default look.');
+    return;
+  }
   const ss = { ...(cfg.songStyles || {}) };
   if (v) ss[song.id] = { ref: v }; else delete ss[song.id];
   cfg = await window.gh.invoke('set-config', { songStyles: ss });
   drawTplPick(); send(); toast(v ? `"${song.title}" now uses ${v}.` : `"${song.title}" uses the default look.`);
 };
-$('tplEdit').onclick = () => openStyle(true);
+$('tplEdit').onclick = () => openStyle(song && song.kind === 'bible' ? 'bible' : true);
 
 /* ---------------- edit a song (words, slides) ---------------- */
 let seSong = null;
@@ -779,7 +790,7 @@ function drawBibleVersions() {
   $('bibMain').innerHTML = bibleVersions.map((v) => opt(v, cfg.bibleMain || 'KJV')).join('');
   $('bibSecond').innerHTML = '<option value="">None</option>' + bibleVersions.map((v) => opt(v, cfg.bibleSecond === undefined ? 'ADB' : cfg.bibleSecond)).join('');
   const online = bibleVersions.filter((v) => v.kind === 'online').map((v) => v.abbr);
-  $('bibNote').textContent = `Built in, works offline: ${bibleVersions.filter((v) => v.kind === 'built-in').map((v) => v.abbr).join(', ')}.` + (online.length ? ` Online: ${online.join(', ')}.` : ' Add NASB, NKJV… under ⚙ Settings → Bibles.') + ' Paste: TPT and others.';
+  $('bibNote').textContent = `Built in, works offline: ${bibleVersions.filter((v) => v.kind === 'built-in').map((v) => v.abbr).join(', ')}.` + (online.length ? ` Online: ${online.join(', ')}.` : ' Add NASB, NKJV… under ⚙ Settings → Bibles.') + ` Paste: ${bibleVersions.filter((v) => v.kind === 'paste').map((v) => v.abbr).join(', ')} and others.`;
 }
 async function findVerse(refText) {
   const ref = (refText || $('bibRef').value).trim();
@@ -902,7 +913,7 @@ $('apiFind').onclick = async () => {
   try {
     apiList = await window.gh.invoke('bible-api-list', { key: /^•+$/.test(k) ? null : k });
     cfg.apiBibleKeySet = true;
-    const want = /^(NASB|NASB95|NASB1995|NASB2020|NKJV|AMP|NLT|NIV|ESV|MBBTAG|ABTAG)/i;
+    const want = /^(NASB|NASB95|NASB1995|NASB2020|NKJV|AMP|NLT|NIV|ESV|MBB|MBBTAG|ABTAG|ASD|ASND)/i;
     apiList.sort((x, y) => (want.test(y.abbr) - want.test(x.abbr)) || x.lang.localeCompare(y.lang));
     $('apiMsg').textContent = `${apiList.length} versions are available with your key. Tick the ones to use (up to 3 copyrighted versions on the free plan).`;
     drawBibleSettings();
@@ -1103,6 +1114,9 @@ async function loadFonts() {
   catch (e) { sysFonts = ['Arial', 'Calibri', 'Cambria', 'Georgia', 'Segoe UI', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana']; }
   return sysFonts;
 }
+// the Bible look to start editing from (Scripture when none was chosen yet)
+function bibleDraft() { const st = resolveStyle(cfg.bibleStyle); return st ? st : { ...STYLE_TPLS[4][2], tpl: STYLE_TPLS[4][0] }; }
+const ST_SAMPLE = { song: ['Amazing grace! How sweet the sound', 'That saved a wretch like me!'], bible: ['John 3:16', 'For God so loved the world, that He gave His only begotten Son…'] };
 function cssStyle(st, scale) {
   const shadow = st.eff === 'Shadow' ? 'text-shadow:0 2px 6px rgba(0,0,0,.8),0 0 14px rgba(0,0,0,.45);' : st.eff === 'Outline' ? '-webkit-text-stroke:1px rgba(0,0,0,.9);paint-order:stroke fill;' : '';
   return `font-family:"${st.font}",sans-serif;font-weight:${WEIGHT[st.weight] || 700};color:${st.color};font-size:${(st.px ? st.px * 0.227 : ({ S: 14, M: 18, L: 22, XL: 28 }[st.size] || 22)) * (scale || 1)}px;${st.caps ? 'text-transform:uppercase;' : ''}${shadow}line-height:1.2`;
@@ -1126,6 +1140,8 @@ function drawStyle() {
   const all = [...new Set([...favs, ...BUNDLED_FONTS, ...(sysFonts || [])])].filter((f) => !q || f.toLowerCase().includes(q)).slice(0, 300);
   $('stFonts').innerHTML = all.map((f) => `<button class="${st.font === f ? 'on' : ''}" data-font="${esc(f)}"><span style="font-family:'${esc(f)}'">${esc(f)}</span><small class="${favs.includes(f) ? 'fav' : ''}" data-fav="${esc(f)}" title="Favorite">${favs.includes(f) ? '★' : '☆'}</small><small>${BUNDLED_FONTS.includes(f) ? 'Built in' : ''}</small></button>`).join('');
   const box = $('stPrev').querySelector('.stbox');
+  const sample = ST_SAMPLE[$('stWhere').value === 'bible' ? 'bible' : 'song'], spans = box.querySelectorAll('span');
+  spans.forEach((x, i) => { if (sample[i] !== undefined) x.textContent = sample[i]; });
   box.classList.toggle('custom', st.pos === 'Custom');
   const al = st.align ? `;text-align:${st.align.toLowerCase()};align-items:${{ Left: 'flex-start', Center: 'center', Right: 'flex-end' }[st.align]}` : '';
   if (st.pos === 'Custom' && st.box) { box.setAttribute('style', `left:${st.box.x}%;top:${st.box.y}%;width:${st.box.w}%;height:${st.box.h}%;justify-content:center` + al + ';' + cssStyle(st, 1.1 * (st.scale || 1))); return; }
@@ -1154,9 +1170,9 @@ const PRESET_BOX = { Top: { x: 8, y: 5, w: 84, h: 40 }, Center: { x: 8, y: 20, w
   prev.addEventListener('pointerup', end); prev.addEventListener('pointercancel', end);
 })();
 async function openStyle(forSong) {
-  const where = song && !song.kind && (forSong || (cfg.songStyles && cfg.songStyles[song.id])) ? 'song' : 'all';
+  const where = forSong === 'bible' ? 'bible' : song && !song.kind && (forSong || (cfg.songStyles && cfg.songStyles[song.id])) ? 'song' : 'all';
   $('stWhere').value = where;
-  stDraft = { ...(where === 'song' ? songStyle(song) : resolveStyle(cfg.textStyle)) };
+  stDraft = { ...(where === 'bible' ? bibleDraft() : where === 'song' ? songStyle(song) : resolveStyle(cfg.textStyle)) };
   stBase = isMyTpl(stDraft.tpl) ? stDraft.tpl : null;
   drawStyle(); $('styleDlg').showModal();
   await loadFonts(); drawStyle();
@@ -1164,7 +1180,7 @@ async function openStyle(forSong) {
 $('stWhere').onchange = () => {
   const w = $('stWhere').value;
   if (w === 'song' && (!song || song.kind)) { toast('Open a song first to give it its own style.'); $('stWhere').value = 'all'; return; }
-  stDraft = { ...(w === 'bible' ? resolveStyle(cfg.bibleStyle) : w === 'song' ? songStyle(song) : resolveStyle(cfg.textStyle)) };
+  stDraft = { ...(w === 'bible' ? bibleDraft() : w === 'song' ? songStyle(song) : resolveStyle(cfg.textStyle)) };
   stBase = isMyTpl(stDraft.tpl) ? stDraft.tpl : null;
   drawStyle();
 };

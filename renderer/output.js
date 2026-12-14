@@ -214,7 +214,7 @@ function showDoc(d, cut) {
 }
 function showBible(b, p) {
   const el = $('bib');
-  const key = b ? JSON.stringify(b) + p.textSize : '';
+  const key = b ? JSON.stringify(b) + p.textSize + JSON.stringify(p.style || null) : '';
   if (key === bibKey) return;
   bibKey = key;
   if (!b) { el.classList.remove('on'); return; }
@@ -226,6 +226,19 @@ function showBible(b, p) {
     cols.style.fontFamily = st.font ? `"${st.font}", Georgia, serif` : '';
     cols.style.color = st.color || '#fff';
     cols.style.fontWeight = WEIGHT[st.weight] || 600;
+    cols.style.textTransform = st.caps ? 'uppercase' : 'none';
+    // Bible look from ⚙ Settings → Text style (All Bible verses) or the Template picker above a passage
+    el.classList.remove('eff-none', 'eff-outline', 'bpos-top', 'bpos-lower', 'bpos-custom');
+    for (const k of ['left', 'top', 'width', 'height', 'right', 'bottom']) el.style[k] = '';
+    if (p.style) {
+      if (st.eff === 'None') el.classList.add('eff-none'); else if (st.eff === 'Outline') el.classList.add('eff-outline');
+      if (st.pos === 'Custom' && st.box) { el.classList.add('bpos-custom'); Object.assign(el.style, { left: st.box.x + '%', top: st.box.y + '%', width: st.box.w + '%', height: st.box.h + '%', right: 'auto', bottom: 'auto' }); }
+      else if (st.pos === 'Top') el.classList.add('bpos-top');
+      else if (st.pos === 'Lower') el.classList.add('bpos-lower');
+    }
+    const align = (st.align || (st.pos === 'Left' ? 'Left' : '')).toLowerCase();
+    cols.style.textAlign = align;
+    $('bRef').style.textAlign = align;
     cols.replaceChildren(...[b.a, b.b].filter(Boolean).map((x) => {
       const c = document.createElement('div'); c.className = 'bcol';
       const v = document.createElement('div'); v.className = 'bv'; v.textContent = x.abbr;
@@ -233,12 +246,12 @@ function showBible(b, p) {
       c.append(v, t); return c;
     }));
     $('bCopy').textContent = (b.copyright || []).join('  ·  ');
-    // largest size that fits
-    const base = { Small: 4.4, Medium: 5.2, Large: 6, 'Extra large': 7 }[p.textSize] || 6;
+    // largest size that fits: the chosen size, made smaller only when the verse is too long
+    const base = p.style ? (st.px ? st.px / 10.8 : (STYLE_SIZE[st.size] || 7.5) * (st.scale || 1)) : ({ Small: 4.4, Medium: 5.2, Large: 6, 'Extra large': 7 }[p.textSize] || 6);
     let size = b.b ? base * 0.8 : base;
-    const fitOk = () => [...cols.querySelectorAll('.bt')].every((t) => t.scrollHeight <= cols.clientHeight - 30);
+    const fitOk = () => [...cols.querySelectorAll('.bt')].every((t) => t.scrollHeight <= cols.clientHeight - 30 && t.scrollWidth <= t.clientWidth + 1);
     let g = 0;
-    do { cols.querySelectorAll('.bt').forEach((t) => { t.style.fontSize = size + 'vh'; }); size -= 0.2; } while (g++ < 60 && !fitOk() && size > 2);
+    do { cols.querySelectorAll('.bt').forEach((t) => { t.style.fontSize = size + 'vh'; }); size -= 0.2; } while (g++ < 80 && !fitOk() && size > 2);
     el.classList.add('on');
   };
   if (el.classList.contains('on')) { el.classList.remove('on'); setTimeout(swap, 250); } else swap();

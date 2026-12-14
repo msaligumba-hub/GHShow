@@ -52,7 +52,7 @@ const DEFAULT_CONFIG = {
   bibleSecond: 'ADB',
   // how words look on the projector (Settings → Text style)
   textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
-  bibleStyle: { tpl: 'Scripture', size: 'M', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
+  bibleStyle: { tpl: 'Scripture', size: 'S', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
   songStyles: {},           // songId -> style for "this song only", or { ref: template name }
   myTemplates: [],          // [{ name, style }] saved by the team, like FreeShow templates
   favoriteFonts: ['Inter', 'Merriweather'],
@@ -372,6 +372,7 @@ ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
   if (snap.extras && snap.extras.images) media.restoreImages(snap.extras.images);
   const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, outputsOff: config.outputsOff, phonePin: config.phonePin, devices: config.devices, deviceId: config.deviceId, firebase: config.firebase, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, lastBackup: config.lastBackup };
   config = { ...DEFAULT_CONFIG, ...snap.config, ...keep };
+  sizeBibleStyle();
   store.write('library.json', library); saveConfig();
   return { restored: backup.summary(snap), at: snap.at };
 });
@@ -506,9 +507,21 @@ function cachePut(k, v) { const c = cacheGet(); c[k] = { ...v, at: Date.now() };
 const sessionId = crypto.randomUUID();
 function deviceId() { if (!config.deviceId) { config.deviceId = crypto.randomUUID(); saveConfig(); } return config.deviceId; }
 
+// Copyrighted versions the church uses. They can't be built in. NASB1995 comes from API.Bible (⚙ Settings → Bibles);
+// any of them can be added with Paste a verse. Shown with the publisher's own credit line.
+const CHURCH_BIBLES = [
+  { abbr: 'NASB1995', match: /^NASB\s*(95|1995)$/i, name: 'New American Standard Bible 1995', lang: 'English',
+    copyright: 'Scripture quotations taken from the (NASB®) New American Standard Bible®, Copyright © 1960, 1971, 1977, 1995 by The Lockman Foundation. Used by permission. All rights reserved. www.lockman.org' },
+  { abbr: 'MBBTAG', match: /^MBB(TAG|05|2012)?$/i, name: 'Magandang Balita Biblia', lang: 'Tagalog',
+    copyright: 'Scripture texts are from the Magandang Balita Biblia © 2012 Philippine Bible Society, used with permission.' },
+  { abbr: 'ASND', match: /^AS[N]?D$/i, name: 'Ang Salita ng Diyos', lang: 'Tagalog',
+    copyright: 'Ang Salita ng Diyos™ (Tagalog Contemporary Bible) Copyright © Biblica, Inc.®' },
+];
 function versions() {
   const pasted = {};
-  Object.values(library.verses || {}).forEach((v) => { pasted[v.abbr] = pasted[v.abbr] || { abbr: v.abbr, name: v.name || v.abbr, lang: v.lang || 'English', kind: 'paste', copyright: v.copyright || '' }; });
+  Object.values(library.verses || {}).forEach((v) => { const c = CHURCH_BIBLES.find((x) => x.abbr === v.abbr); pasted[v.abbr] = pasted[v.abbr] || { abbr: v.abbr, name: v.name && v.name !== v.abbr ? v.name : c ? c.name : v.abbr, lang: v.lang || (c ? c.lang : 'English'), kind: 'paste', copyright: v.copyright || (c ? c.copyright : '') }; });
+  const have = [...bible.listBuiltIn(bibleDir()), ...(config.onlineBibles || [])];
+  for (const x of CHURCH_BIBLES) if (!pasted[x.abbr] && !have.some((h) => x.match.test(h.abbr))) pasted[x.abbr] = { abbr: x.abbr, name: x.name, lang: x.lang, kind: 'paste', copyright: x.copyright };
   if (!pasted.TPT) pasted.TPT = { abbr: 'TPT', name: 'The Passion Translation', lang: 'English', kind: 'paste', copyright: 'Scripture quotations marked TPT are from The Passion Translation®. Copyright © 2017, 2018, 2020 by Passion & Fire Ministries, Inc. Used by permission. All rights reserved.' };
   return [...bible.listBuiltIn(bibleDir()), ...(config.onlineBibles || []).map((b) => ({ ...b, kind: 'online' })), ...Object.values(pasted)];
 }
@@ -907,12 +920,26 @@ ipcMain.handle('update-install', () => {
 });
 ipcMain.handle('clean-exit', () => { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); return true; });
 
+// 0.23.0: Bible verses now follow the size in the Bible text style. Before, they followed Settings → Text size,
+// so keep the size people already see on Sunday (also for an older backup that is restored).
+function sizeBibleStyle() {
+  if (config.bibleStyleSized) return;
+  const st = config.bibleStyle;
+  if (st && !st.ref && !st.px) {
+    const vh = { Small: 4.4, Medium: 5.2, Large: 6, 'Extra large': 7 }[config.textSize] || 6;
+    config.bibleStyle = vh === 6 ? { ...st, size: 'S' } : { ...st, px: Math.round(vh * 10.8), size: 'Custom', tpl: 'Custom' };
+    delete config.bibleStyle.scale;
+  }
+  config.bibleStyleSized = true; saveConfig();
+}
+
 /* ---------------- start ---------------- */
 
 app.whenReady().then(() => {
   store = new Store(app.getPath('userData'));
   config = { ...DEFAULT_CONFIG, ...store.read('config.json', {}) };
   for (const k of ['theme', 'logo']) config[k] = { ...DEFAULT_CONFIG[k], ...(config[k] || {}) };
+  sizeBibleStyle();
   library = store.read('library.json', { songs: [], schedule: [], services: {}, syncedAt: 0 });
   media = new Media(path.join(store.dir, 'media'), store, () => library, () => saveLibrary());
   // 0.7.2 copied the built-in backgrounds into the Media tab; they already show under "Built-in backgrounds", so remove the copies
