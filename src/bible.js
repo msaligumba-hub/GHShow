@@ -68,11 +68,11 @@ function refLabel(r, lang) {
 
 const cache = {};
 function builtInDir(resources, isPackaged) { return isPackaged ? path.join(resources, 'bibles') : path.join(__dirname, '..', 'assets', 'bibles'); }
-function listBuiltIn(dir) {
+function listBuiltIn(dir, extra) {
   try {
     return fs.readdirSync(dir).filter((f) => f.endsWith('.json.gz')).map((f) => {
       const d = load(dir, f.replace('.json.gz', ''));
-      return { abbr: d.abbr, name: d.name, lang: d.lang, kind: 'built-in', copyright: d.license === 'Public domain' ? '' : d.license };
+      return { abbr: d.abbr, name: d.name, lang: d.lang, kind: 'built-in', copyright: d.license === 'Public domain' ? '' : d.license, ...(extra || {}) };
     });
   } catch (e) { return []; }
 }
@@ -80,6 +80,7 @@ function load(dir, abbr) {
   if (!cache[abbr]) cache[abbr] = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(dir, abbr + '.json.gz'))).toString('utf8'));
   return cache[abbr];
 }
+function forget(abbr) { delete cache[abbr]; }
 function getOutline(dir, abbr) {
   const d = load(dir, abbr);
   return Object.keys(d.books).reduce((o, k) => { o[k] = d.books[k].map((c) => c.length); return o; }, {});
@@ -90,15 +91,16 @@ function getBuiltIn(dir, abbr, r) {
   if (!ch) throw new Error(`${refLabel(r, d.lang)} is not in the ${d.abbr}.`);
   const from = r.from || 1, to = r.from ? r.to : ch.length;
   // some versions join verses ("4-8"): the words are under the first number and the others are empty
+  // a Bible added from a file can also leave verses out (null), for example a list that didn't come through
   let start = from;
-  while (start > 1 && !ch[start - 1]) start--;
+  while (start > 1 && ch[start - 1] === '') start--;
   const verses = [];
   for (let v = start; v <= Math.min(to, ch.length); v++) {
     if (!ch[v - 1]) continue;
     let end = v; while (end < ch.length && ch[end] === '') end++;
     verses.push(end > v ? { n: v, to: end, text: ch[v - 1] } : { n: v, text: ch[v - 1] });
   }
-  if (!verses.length) throw new Error(`${refLabel(r, d.lang)} is not in the ${d.abbr}.`);
+  if (!verses.length) throw new Error(ch.slice(from - 1, to).some((x) => x === null) ? `${refLabel({ ...r, from, to }, d.lang)} isn't in the ${d.abbr} file. That part of the file was a list or table that didn't come through, so pick another version for it.` : `${refLabel(r, d.lang)} is not in the ${d.abbr}.`);
   return { abbr: d.abbr, name: d.name, lang: d.lang, ref: refLabel({ ...r, from, to: Math.min(to, ch.length) }, d.lang), verses, copyright: d.license && d.license !== 'Public domain' ? d.license : '', chapterLength: ch.length };
 }
 
@@ -141,4 +143,4 @@ function reportFums(token, deviceId, sessionId) {
   fetch(`https://fums.api.bible/f3?t=${encodeURIComponent(token)}&dId=${encodeURIComponent(deviceId)}&sId=${encodeURIComponent(sessionId)}`).catch(() => {});
 }
 
-module.exports = { getOutline, BOOKS, findBook, parseRef, refLabel, builtInDir, listBuiltIn, getBuiltIn, apiBibles, apiPassage, reportFums };
+module.exports = { forget, getOutline, BOOKS, findBook, parseRef, refLabel, builtInDir, listBuiltIn, getBuiltIn, apiBibles, apiPassage, reportFums };

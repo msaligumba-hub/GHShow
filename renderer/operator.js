@@ -905,7 +905,26 @@ function drawBibleSettings() {
   $('apiChosen').textContent = (cfg.onlineBibles || []).length ? 'Using: ' + cfg.onlineBibles.map((b) => b.abbr).join(', ') : 'No online versions chosen yet.';
   $('apiList').innerHTML = apiList.map((b) => `<label class="check"><input type="checkbox" data-bid="${esc(b.id)}" ${on.has(b.id) ? 'checked' : ''}> <b>${esc(b.abbr)}</b> ${esc(b.name)} <span class="muted small">${esc(b.lang)}</span></label>`).join('');
   $('apiSave').hidden = !apiList.length;
+  const files = (bibleVersions || []).filter((v) => v.added);
+  $('bibFileList').innerHTML = files.map((v) => `<div class="filebib"><b>${esc(v.abbr)}</b> ${esc(v.name)} <button class="link" data-rmbib="${esc(v.abbr)}" title="Take ${esc(v.abbr)} off this computer">Remove</button></div>`).join('');
 }
+$('bibFileAdd').onclick = async () => {
+  $('bibFileMsg').textContent = 'Reading the file…';
+  try {
+    const r = await window.gh.invoke('bible-add-file', {});
+    if (!r) { $('bibFileMsg').textContent = ''; return; }
+    bibleVersions = r.versions;
+    drawBibleVersions(); drawBibleSettings();
+    $('bibFileMsg').textContent = `Added ${r.abbr} · ${r.name}: ${r.verses.toLocaleString()} verses in ${r.books} books.` + (r.versesMissing ? ` ${r.versesMissing} verses in a few lists and tables didn't come through in the file; pick another version for those.` : '');
+  } catch (e) { $('bibFileMsg').textContent = errText(e); }
+};
+$('bibFileList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rmbib]');
+  if (!b) return;
+  bibleVersions = await window.gh.invoke('bible-remove-file', { abbr: b.dataset.rmbib });
+  drawBibleVersions(); drawBibleSettings();
+  $('bibFileMsg').textContent = `${b.dataset.rmbib} was taken off this computer.`;
+});
 $('apiFind').onclick = async () => {
   const k = $('apiKey').value.trim();
   if (!k || /^•+$/.test(k)) { if (!cfg.apiBibleKeySet) { $('apiMsg').textContent = 'Paste your API.Bible key first.'; return; } }

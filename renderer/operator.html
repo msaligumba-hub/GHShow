@@ -224,12 +224,17 @@
   </section>
   <section>
     <h3>Bibles</h3>
-    <p class="muted">Built in and offline: KJV, ASV, BSB (Berean Standard Bible) and Ang Dating Biblia (1905). For NASB, NKJV and other copyrighted versions, get a free key at <b>api.bible</b> and paste it here. Those verses need internet the first time, then stay saved on this computer for 30 days.</p>
+    <p class="muted">Built in and offline: KJV, ASV, BSB (Berean Standard Bible), Ang Dating Biblia (1905) and Ang Salita ng Diyos (ASND). For NASB, NKJV and other copyrighted versions, get a free key at <b>api.bible</b> and paste it here. Those verses need internet the first time, then stay saved on this computer for 30 days.</p>
     <div class="msgrow"><input id="apiKey" placeholder="API.Bible key" autocomplete="off" aria-label="API.Bible key"><button id="apiFind">Find my Bibles</button></div>
     <p id="apiMsg" class="muted small"></p>
     <p id="apiChosen" class="small"></p>
     <div id="apiList" class="apilist"></div>
     <div class="btnrow"><button id="apiSave" class="primary" hidden>Use the ticked versions</button></div>
+    <h4>Add a Bible from a file</h4>
+    <p class="muted small">If the church has its own Bible file (XML, or a Word file holding the XML), such as MBBTAG, add it here. It works offline and stays on this computer only: it isn't part of GH Show's downloads or the backups, so add it again on another computer.</p>
+    <div id="bibFileList" class="small"></div>
+    <div class="btnrow"><button id="bibFileAdd">Add a Bible file…</button></div>
+    <p id="bibFileMsg" class="muted small" aria-live="polite"></p>
   </section>
   <section>
     <h3>Backups</h3>

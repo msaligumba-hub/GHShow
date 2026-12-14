@@ -5,6 +5,7 @@ const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, se
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 const { Store } = require('./src/store');
 const songbook = require('./src/songbook');
@@ -13,6 +14,7 @@ const fsImport = require('./src/freeshow-import');
 const fsExport = require('./src/freeshow-export');
 const AdmZip = require('adm-zip');
 const bible = require('./src/bible');
+const bibleImport = require('./src/bibleimport');
 const crypto = require('crypto');
 const { Media } = require('./src/media');
 const { ShowServer } = require('./src/server');
@@ -502,6 +504,12 @@ ipcMain.handle('export', async (e, { format, ids, withChords, name }) => {
 
 let bibleCache = null;   // API.Bible verses: kept up to 30 days, never backed up (their terms)
 const bibleDir = () => bible.builtInDir(process.resourcesPath, app.isPackaged);
+// Bibles added from the church's own file (⚙ Settings → Bibles → Add a Bible file). They stay on this computer only:
+// never in the app, its downloads or the backups, since the church's permission covers its own use.
+const userBibleDir = () => path.join(app.getPath('userData'), 'bibles');
+const shipped = () => bible.listBuiltIn(bibleDir());
+const added = () => { const own = new Set(shipped().map((b) => b.abbr)); return bible.listBuiltIn(userBibleDir(), { added: true }).filter((b) => !own.has(b.abbr)); };
+const dirFor = (abbr) => (added().some((b) => b.abbr === abbr) ? userBibleDir() : bibleDir());
 function cacheGet() { if (!bibleCache) bibleCache = store.read('bible-cache.json', {}); return bibleCache; }
 function cachePut(k, v) { const c = cacheGet(); c[k] = { ...v, at: Date.now() }; for (const [key, x] of Object.entries(c)) if (Date.now() - x.at > 30 * 864e5) delete c[key]; store.write('bible-cache.json', c); }
 const sessionId = crypto.randomUUID();
@@ -520,17 +528,18 @@ const CHURCH_BIBLES = [
 function versions() {
   const pasted = {};
   Object.values(library.verses || {}).forEach((v) => { const c = CHURCH_BIBLES.find((x) => x.abbr === v.abbr); pasted[v.abbr] = pasted[v.abbr] || { abbr: v.abbr, name: v.name && v.name !== v.abbr ? v.name : c ? c.name : v.abbr, lang: v.lang || (c ? c.lang : 'English'), kind: 'paste', copyright: v.copyright || (c ? c.copyright : '') }; });
-  const have = [...bible.listBuiltIn(bibleDir()), ...(config.onlineBibles || [])];
+  const have = [...shipped(), ...added(), ...(config.onlineBibles || [])];
+  for (const h of have) if (h.kind === 'built-in') delete pasted[h.abbr];   // a Bible added from a file replaces its pasted verses
   for (const x of CHURCH_BIBLES) if (!pasted[x.abbr] && !have.some((h) => x.match.test(h.abbr))) pasted[x.abbr] = { abbr: x.abbr, name: x.name, lang: x.lang, kind: 'paste', copyright: x.copyright };
   if (!pasted.TPT) pasted.TPT = { abbr: 'TPT', name: 'The Passion Translation', lang: 'English', kind: 'paste', copyright: 'Scripture quotations marked TPT are from The Passion Translation®. Copyright © 2017, 2018, 2020 by Passion & Fire Ministries, Inc. Used by permission. All rights reserved.' };
-  return [...bible.listBuiltIn(bibleDir()), ...(config.onlineBibles || []).map((b) => ({ ...b, kind: 'online' })), ...Object.values(pasted)];
+  return [...shipped(), ...added(), ...(config.onlineBibles || []).map((b) => ({ ...b, kind: 'online' })), ...Object.values(pasted)];
 }
 async function getPassage(abbr, ref, { prepare } = {}) {
   const r = typeof ref === 'string' ? bible.parseRef(ref) : ref;
   if (!r) throw new Error(`"${ref}" isn't a Bible reference GH Show understands. Try "John 3:16" or "Juan 3:16-18".`);
   const v = versions().find((x) => x.abbr === abbr);
   if (!v) throw new Error(`${abbr} is not set up on this computer.`);
-  if (v.kind === 'built-in') return bible.getBuiltIn(bibleDir(), abbr, r);
+  if (v.kind === 'built-in') return bible.getBuiltIn(dirFor(abbr), abbr, r);
   const label = bible.refLabel(r, 'English');
   if (v.kind === 'paste') {
     const saved = (library.verses || {})[`${abbr}|${label}`];
@@ -576,6 +585,27 @@ ipcMain.handle('bible-api-list', async (e, { key }) => {
   const list = await bible.apiBibles(k);
   config.apiBibleKey = k; saveConfig();
   return list;
+});
+ipcMain.handle('bible-add-file', async (e, { file } = {}) => {
+  let f = process.env.GHSHOW_SMOKE ? file : null;   // tests pass a path; people pick the file
+  if (!f) {
+    const r = await dialog.showOpenDialog(operator, { title: 'Add a Bible from a file', filters: [{ name: 'Bible file (XML, text or Word)', extensions: ['xml', 'txt', 'docx'] }, { name: 'All files', extensions: ['*'] }], properties: ['openFile'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    f = r.filePaths[0];
+  }
+  const buf = fs.readFileSync(f);
+  if (buf.length > 40 * 1024 * 1024) throw new Error('That file is too big for a Bible file.');
+  const { data, report } = bibleImport.buildBible(buf, path.basename(f));
+  if (shipped().some((b) => b.abbr === data.abbr)) throw new Error(`${data.abbr} is already built in.`);
+  fs.mkdirSync(userBibleDir(), { recursive: true });
+  fs.writeFileSync(path.join(userBibleDir(), data.abbr + '.json.gz'), zlib.gzipSync(JSON.stringify(data)));
+  bible.forget(data.abbr);
+  return { abbr: data.abbr, name: data.name, ...report, versions: versions() };
+});
+ipcMain.handle('bible-remove-file', (e, { abbr }) => {
+  const one = added().find((b) => b.abbr === abbr);
+  if (one) { fs.rmSync(path.join(userBibleDir(), one.abbr + '.json.gz'), { force: true }); bible.forget(one.abbr); }
+  return versions();
 });
 ipcMain.handle('bible-set-online', (e, list) => { config.onlineBibles = (list || []).slice(0, 10).map((b) => ({ id: String(b.id), abbr: String(b.abbr), name: String(b.name), lang: String(b.lang || '') })); saveConfig(); return versions(); });
 ipcMain.handle('bible-paste', (e, { abbr, name, ref, text, copyright }) => {
