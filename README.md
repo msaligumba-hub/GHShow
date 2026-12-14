@@ -63,6 +63,7 @@ Export writes a FreeShow `.project`, FreeShow `.show` files, ChordPro or plain t
 - **NASB, NKJV** and other copyrighted versions come from [API.Bible](https://api.bible) with your own free key (⚙ Settings → Bibles). Verses are kept on this computer for 30 days, as API.Bible's terms allow; **Prepare this service for offline** saves a service's verses ahead of time.
 - **TPT** and other versions that can't be built in: **Paste a verse** — copy from your Bible app; GH Show keeps it and shows the copyright line.
 - **NASB1995** is built in from the church's own file (The Lockman Foundation's credit is in ⚙ Settings → Bibles → Credits). Words in [brackets] are the translators' supplied words, as the file gives them.
+- **NLT** (the current text) and **NLT1996** (the first edition) are built in from the church's own files, with Tyndale's credit in ⚙ Settings → Bibles → Credits. See assets/bibles/NLT-LICENSE.txt for what was fixed in the files.
 - **Add a Bible file** (⚙ Settings → Bibles): a Bible the church has its own copy of can be added from its file (Zefania-style XML, or a Word file holding that XML). It works offline and stays on that computer only: it is never part of GH Show, its downloads or the backups.
 - **The look of Bible verses**: above a passage, **Template** gives all Bible verses one of the text styles (or one of your own), and **Edit look…** changes the font size, font, boldness, color, ALL CAPS, shadow or outline, alignment and where the verse sits. Long verses still shrink to fit the screen.
 

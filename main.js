@@ -515,7 +515,7 @@ function cachePut(k, v) { const c = cacheGet(); c[k] = { ...v, at: Date.now() };
 const sessionId = crypto.randomUUID();
 function deviceId() { if (!config.deviceId) { config.deviceId = crypto.randomUUID(); saveConfig(); } return config.deviceId; }
 
-// Versions the church uses (ASND, MBBTAG and NASB1995 are built in, see assets/bibles; a built-in one replaces its entry here). Others come from API.Bible
+// Versions the church uses (ASND, MBBTAG, NASB1995, NLT and NLT1996 are built in, see assets/bibles; a built-in one replaces its entry here). Others come from API.Bible
 // (⚙ Settings → Bibles); any of them can be added with Paste a verse. Shown with the publisher's own credit line.
 const CHURCH_BIBLES = [
   { abbr: 'NASB1995', match: /^NASB\s*(95|1995)$/i, name: 'New American Standard Bible 1995', lang: 'English',
