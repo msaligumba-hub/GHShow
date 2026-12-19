@@ -20,8 +20,10 @@ const FL = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const NI = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
 const FLAT_MAJ = [5, 10, 3, 8, 1, 6], FLAT_MIN = [2, 7, 0, 5, 10, 3];
 
+// ♯ and ♭ typed or pasted from other apps work the same as # and b
+const acc = (t) => String(t == null ? '' : t).replace(/♯/g, '#').replace(/♭/g, 'b');
 function keyRoot(k) {
-  const m = String(k || '').trim().match(/^([A-G][#b]?)(m(?!aj))?/);
+  const m = acc(k).trim().match(/^([A-G][#b]?)(m(?!aj))?/);
   if (!m || NI[m[1]] === undefined) return null;
   return { pc: NI[m[1]], minor: !!m[2] };
 }
@@ -40,6 +42,7 @@ function transposeChord(c, k, flats) {
 }
 // keep chords lined up over the words after transposing
 function transposeLine(line, k, flats) {
+  line = acc(line);
   if (!k || !line) return line;
   let out = '';
   for (const m of line.matchAll(/\S+/g)) {
@@ -66,6 +69,7 @@ const META = /^\s*(tempo|bpm|time|link)\s*:/i;
 
 // Split a song into sections: [{ name, pages: [[{c, w}]] }] plus the order to play them in.
 function parseSong(text) {
+  text = acc(text);
   const secs = {}, list = [];
   let order = null, s = null;
   const all = String(text || '').replace(/\r/g, '').split('\n');
