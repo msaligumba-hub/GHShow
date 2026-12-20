@@ -114,13 +114,14 @@
   <main class="mid">
     <div class="songhead">
       <div class="shmain"><h1 id="songTitle">Pick a song</h1><p id="songSub" class="muted"></p>
-        <div class="tplrow"><label class="tplpick" id="tplPickRow" hidden title="Template for this song">Template <select id="tplPick" aria-label="Template for this song"></select></label><button id="tplEdit" class="link" hidden title="Change the look of this song">Edit look…</button><button id="songEditBtn" class="link" hidden title="Change the words, split long slides">Edit song…</button><button id="cvGo" class="link" hidden title="Show this design on the projector from its first page">▶ Go live</button><button id="cvRestart" class="link" hidden title="Load the design again from its first page, with any changes made in Canva">Start over</button><button id="cvEdit" class="link" hidden title="Open this design in Canva in your web browser to change it">Edit in Canva ↗</button><button id="cvRefresh" class="link" hidden title="Take new pictures of the pages, after the design was changed in Canva">Refresh pages</button></div></div>
+        <div class="tplrow"><label class="tplpick" id="tplPickRow" hidden title="Template for this song">Template <select id="tplPick" aria-label="Template for this song"></select></label><button id="tplEdit" class="link" hidden title="Change the look of this song">Edit look…</button><button id="songEditBtn" class="link" hidden title="Change the words, split long slides">Edit song…</button><button id="arrBtn" class="link" hidden title="Move, repeat or skip slides for this service only (the song in GH Song Book does not change)">Arrange</button><button id="cvGo" class="link" hidden title="Show this design on the projector from its first page">▶ Go live</button><button id="cvRestart" class="link" hidden title="Load the design again from its first page, with any changes made in Canva">Start over</button><button id="cvEdit" class="link" hidden title="Open this design in Canva in your web browser to change it">Edit in Canva ↗</button><button id="cvRefresh" class="link" hidden title="Take new pictures of the pages, after the design was changed in Canva">Refresh pages</button></div></div>
       <button id="itemAdd" hidden>+ Add to this service</button>
 
       <span class="hint">Space next · 1–9 verse · C chorus · B bridge · Esc clear</span>
     </div>
     <div id="loopBar" class="loopbar" hidden><span>Before-service countdown · starts in <b id="loopLeft">—</b></span><button id="loopStop">Stop countdown</button></div>
-    <div id="cards" class="cards"></div>
+    <div class="arrbar" id="arrBar" hidden><span id="arrNote"></span><span class="sp"></span><button id="arrReset" class="link">Reset to the song's order</button><button id="arrSave" class="link" title="Leaders: save this order to the song in GH Song Book">Make this the song's order</button></div>
+      <div id="cards" class="cards"></div>
     <div class="navrow">
       <button id="btnPrevSong" title="Previous song or item in the set list (PgUp)">« Previous song</button>
       <button id="btnPrev" title="Previous part">‹ Previous</button>

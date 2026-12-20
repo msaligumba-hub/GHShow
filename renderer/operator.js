@@ -97,6 +97,57 @@ async function openEntry(e) {
   if (e.kind === 'slide') return openSong(slideItem(slideById(e.id)));
   if (e.kind === 'doc') return openSong(docItem(docById(e.id)));
 }
+/* ---------------- Arrange: this service's own order for a song ---------------- */
+// Saved with the service on this computer only: { songId: [ { sig, skip } | { blank: true } ] }.
+// A slide is found again by its label and first line, so small edits to the song don't lose the arrangement.
+const sigOf = (sl) => `${sl.label}|${(sl.lines && sl.lines[0]) || ''}`;
+function arrOf(id) { const sv = lib.services && lib.services[serviceId]; return (sv && sv.arr && sv.arr[id]) || null; }
+async function saveArr(id, list) {
+  lib.services = lib.services || {};
+  const sv = { ...(lib.services[serviceId] || {}) }; sv.arr = { ...(sv.arr || {}) };
+  if (list) sv.arr[id] = list; else delete sv.arr[id];
+  lib.services[serviceId] = sv;
+  await window.gh.invoke('save-library', { services: lib.services });
+}
+function applyArr(s, base) {
+  const arr = serviceId && arrOf(s.id); if (!arr || !arr.length) return base;
+  const bySig = new Map(); base.forEach((x) => { const k = sigOf(x); if (!bySig.has(k)) bySig.set(k, x); });
+  const out = [], used = new Set();
+  for (const a of arr) {
+    if (a.blank) { out.push({ part: 'Blank', label: 'Blank', first: true, key: '', lines: [], rows: [], blank: true }); continue; }
+    const x = bySig.get(a.sig); if (!x) continue;
+    used.add(x); out.push(a.skip ? { ...x, skip: true } : x);
+  }
+  base.forEach((x) => { if (!used.has(x)) out.push(x); });   // new parts added to the song since: at the end
+  // part keys (1, C, B…) go to the first time a part shows up in the new order
+  const seen = new Set();
+  return out.map((x) => { const f = !x.skip && !x.blank && !seen.has(x.part); if (f) seen.add(x.part); return x.first === f ? x : { ...x, first: f }; });
+}
+function songSlides(s) { return applyArr(s, S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines })); }
+const arrList = (list) => list.map((x) => (x.blank ? { blank: true } : x.skip ? { sig: sigOf(x), skip: true } : { sig: sigOf(x) }));
+let arranging = false, selIdx = -1;
+async function setArr(list, msg) {
+  if (!song || song.kind) return;
+  if (!serviceId) { toast('Pick a service in the Set list tab first: an arrangement belongs to a service.'); return; }
+  const base = S.buildSlides(song, { shift: shiftFor(song), maxLines: cfg.maxLines });
+  const same = list.length === base.length && list.every((x, i) => !x.blank && !x.skip && sigOf(x) === sigOf(base[i]));
+  await saveArr(song.id, same ? null : arrList(list));
+  const wasLive = liveSong && liveSong.id === song.id, liveSl = wasLive && liveSlides[liveIdx];
+  openSong(song);
+  if (wasLive) { liveSlides = slides; const k = liveSl ? slides.findIndex((x) => x === liveSl || (sigOf(x) === sigOf(liveSl) && !x.blank)) : -1; if (k >= 0) liveIdx = k; send(); drawCards(); }
+  drawSet(); if (msg) toast(msg);
+}
+function drawArrBar() {
+  const ok = song && !song.kind, arr = ok && serviceId && arrOf(song.id);
+  $('arrBtn').hidden = !ok;
+  $('arrBtn').textContent = arranging ? '✓ Done arranging' : 'Arrange';
+  $('arrBtn').classList.toggle('on', arranging);
+  $('arrBar').hidden = !ok || !(arranging || arr);
+  $('arrNote').textContent = arranging ? 'Arranging for this service only · drag a box to move it · right-click for repeat, skip and more · the song in GH Song Book does not change' : '↕ Arranged for this service';
+  $('arrReset').hidden = !arr; $('arrSave').hidden = !arr || !canEditSB() || String(song.id).startsWith('local-');
+  $('cards').classList.toggle('arranging', arranging);
+}
+function nextIdx(from, dir) { let i = from + dir; while (i >= 0 && i < liveSlides.length && liveSlides[i].skip) i += dir; return i; }
 function shiftFor(s) {
   if (!s || s.kind) return 0;
   const sv = currentService();
@@ -241,7 +292,7 @@ function goLive(i, fromSong) {
   if (!src) return;
   if (src.kind === 'canva') { canvaGo(i); return; }
   const changed = src !== liveSong || mode === 'media';
-  if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? S.buildSlides(src, { shift: shiftFor(src), maxLines: cfg.maxLines }) : slides; }
+  if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? songSlides(src) : slides; }
   if (i < 0 || i >= liveSlides.length) return;
   liveIdx = i;
   if (loop) endLoop(true);
@@ -259,17 +310,19 @@ function next() {
   if (loop) { toast('The countdown is running. Click a part, or press Stop countdown, to end it.'); return; }
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
   if (song && song.kind === 'canva') return canvaGo(0);
-  if (song && song !== liveSong) return goLive(0);
+  if (song && song !== liveSong) return goLive(Math.max(0, slides.findIndex((x) => !x.skip)));
   if (!liveSong) { if (song) goLive(0); return; }
   if (mode === 'clear') { mode = 'lyrics'; send(); return; }
-  if (liveIdx < liveSlides.length - 1) goLive(liveIdx + 1);
+  const ni = nextIdx(liveIdx, 1);
+  if (ni < liveSlides.length) goLive(ni);
   else nextSong();
 }
 function prev() {
   if (stopped) return;
   if (mode === 'media' && liveMedia && liveMedia.type === 'canva') { canvaStep(-1); return; }
   if (!liveSong) { if (song) goLive(0); return; }
-  if (liveIdx > 0) goLive(liveIdx - 1);
+  const pi = nextIdx(liveIdx, -1);
+  if (pi >= 0) goLive(pi);
   else nextSong(-1, true);   // from the first part, back to the end of the previous song
 }
 // the set-list item we are on: the live one if it is in this set list, otherwise the one open
@@ -374,14 +427,15 @@ function setPractice(on) {
 function openSong(s) {
   if (!s) return;
   song = s;
-  slides = s.kind ? s.slides : S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines });
+  slides = s.kind ? s.slides : songSlides(s);
   if (liveSong && liveSong.id === s.id) { liveSong = s; liveSlides = slides; }
   $('songTitle').textContent = s.title;
   const k = keyFor(s);
   $('songSub').textContent = s.kind ? s.sub || '' : [s.artist, k && 'Key ' + k].filter(Boolean).join(' · ');
   $('itemAdd').hidden = !s.kind || !s.entry || setEntries().some((e) => e.key === s.id);
   ['cvGo', 'cvRestart', 'cvEdit', 'cvRefresh'].forEach((id) => { $(id).hidden = s.kind !== 'canva'; });
-  drawTplPick();
+  drawTplPick(); drawArrBar();
+  if (selIdx >= slides.length) selIdx = -1;
   drawCards(); drawSet(); drawNext();
 }
 // "Template" above a song: one click gives every slide of the song that look
@@ -525,7 +579,7 @@ $('songEd').addEventListener('click', async (e) => {
 });
 function afterSongEdit(id) {
   const s = byId(id); if (!s) return;
-  if (liveSong && liveSong.id === id) { liveSong = s; liveSlides = S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines }); liveIdx = Math.min(liveIdx, liveSlides.length - 1); }
+  if (liveSong && liveSong.id === id) { liveSong = s; liveSlides = songSlides(s); liveIdx = Math.min(liveIdx, liveSlides.length - 1); }
   openSong(s); drawSet(); drawSongs(); send();
 }
 $('seSave').onclick = async () => {
@@ -559,12 +613,13 @@ function drawCards() {
   if (!slides.length) { host.innerHTML = `<div class="empty">${song.kind === 'slide' ? 'This slide is empty. Edit it in the Slides tab.' : song.kind === 'doc' ? 'This file has no pages.' : 'This song has no words yet. Add them in GH Song Book.'}</div>`; return; }
   const isLive = liveSong === song;
   host.innerHTML = slides.map((s, i) => {
-    const live = isLive && i === liveIdx, nx = isLive ? i === liveIdx + 1 : i === 0;
-    return `<button class="card${live ? ' live' : nx ? ' next' : ''}" data-i="${i}">
+    const nxi = isLive ? (() => { let k = liveIdx + 1; while (k < slides.length && slides[k].skip) k++; return k; })() : slides.findIndex((x) => !x.skip);
+    const live = isLive && i === liveIdx, nx = i === nxi;
+    return `<button class="card${live ? ' live' : nx ? ' next' : ''}${s.skip ? ' skipped' : ''}${s.blank ? ' blank' : ''}${i === selIdx ? ' sel' : ''}" data-i="${i}"${arranging && !song.kind ? ' draggable="true"' : ''}>
       <span class="h"><span class="dot" style="background:${s.bible ? '#9db7ff' : s.slide ? '#8be3b1' : s.doc ? '#e0a6ff' : S.partColor(s.part)}"></span><b>${esc(s.label)}</b>
       ${s.key ? `<span class="key" title="Shortcut key">${esc(s.key)}</span>` : ''}
-      ${live ? '<span class="badge live">LIVE</span>' : nx ? '<span class="badge next">NEXT</span>' : ''}</span>
-      <span class="txt">${s.doc ? `<img class="docth" src="${s.doc.url}" alt="" loading="lazy">` : s.bible ? [s.bible.a, s.bible.b].filter(Boolean).map((x) => `<span class="vv"><i>${esc(x.abbr)}</i> ${esc(x.text)}</span>`).join('') : s.slide ? `<b>${esc(s.slide.heading || '')}</b>\n${esc((s.slide.details || []).join('\n'))}` : esc(s.lines.join('\n'))}</span></button>`;
+      ${s.skip ? '<span class="badge skip">SKIP</span>' : live ? '<span class="badge live">LIVE</span>' : nx ? '<span class="badge next">NEXT</span>' : ''}</span>
+      <span class="txt">${s.blank ? '<i class="muted">Blank slide (instrumental, prayer…)</i>' : s.doc ? `<img class="docth" src="${s.doc.url}" alt="" loading="lazy">` : s.bible ? [s.bible.a, s.bible.b].filter(Boolean).map((x) => `<span class="vv"><i>${esc(x.abbr)}</i> ${esc(x.text)}</span>`).join('') : s.slide ? `<b>${esc(s.slide.heading || '')}</b>\n${esc((s.slide.details || []).join('\n'))}` : esc(s.lines.join('\n'))}</span></button>`;
   }).join('');
   const lc = host.querySelector('.card.live');
   if (lc) lc.scrollIntoView({ block: 'nearest' });
@@ -605,7 +660,7 @@ function drawSet() {
     else { const sl = slideById(e.id); title = sl.title; sub = `${sl.pages.length} page${sl.pages.length === 1 ? '' : 's'}`; tag = 'Slide'; }
     const tools = setEditing ? `<span class="etools"><button data-mv="-1" data-k="${esc(e.key)}" title="Move up" aria-label="Move ${esc(title)} up"${i === 0 ? ' disabled' : ''}>↑</button><button data-mv="1" data-k="${esc(e.key)}" title="Move down" aria-label="Move ${esc(title)} down"${i === list.length - 1 ? ' disabled' : ''}>↓</button><button class="rm" data-rmk="${esc(e.key)}" title="Take out of this service" aria-label="Remove ${esc(title)}">×</button></span>`
       : e.extraIndex !== undefined ? `<button class="rm" data-rmk="${esc(e.key)}" title="Remove from this service" aria-label="Remove ${esc(title)}">×</button>` : '';
-    return `<li class="${cur && !setEditing ? 'cur' : ''} k-${e.kind}" data-key="${esc(e.key)}"><span class="n">${i + 1}</span><span class="t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${tag && !setEditing ? `<span class="kchip">${esc(tag)}</span>` : ''}${tools}</li>`;
+    return `<li class="${cur && !setEditing ? 'cur' : ''} k-${e.kind}" data-key="${esc(e.key)}"><span class="n">${i + 1}</span><span class="t"><b>${esc(title)}${e.kind === 'song' && arrOf(e.id) ? ' <span class="arrtag" title="Arranged for this service">↕</span>' : ''}</b><small>${esc(sub)}</small></span>${tag && !setEditing ? `<span class="kchip">${esc(tag)}</span>` : ''}${tools}</li>`;
   }).join('');
 }
 // take one item out of the service: extras on this computer, GH Song Book songs there (leaders) or hidden here
@@ -754,7 +809,7 @@ async function sync(quiet) {
   try {
     lib = await window.gh.invoke('sync');
     if (song) { const s = byId(song.id); if (s) openSong(s); }
-    if (liveSong) { const s = byId(liveSong.id); if (s) { liveSong = s; liveSlides = song && song.id === s.id ? slides : S.buildSlides(s, { shift: shiftFor(s), maxLines: cfg.maxLines }); } }
+    if (liveSong) { const s = byId(liveSong.id); if (s) { liveSong = s; liveSlides = song && song.id === s.id ? slides : songSlides(s); } }
     drawServices(); drawSet(); drawSongs();
     if (!quiet) toast(`Synced ${lib.songs.length} songs from GH Song Book.`);
   } catch (e) {
@@ -2080,8 +2135,37 @@ window.gh.on('backup-status', (r) => { cfg.lastBackup = r; drawBackupStatus(); i
 
 $('cards').addEventListener('click', (e) => {
   if (e.target.closest('[data-cvretry]') && song && song.kind === 'canva') { canvaPages(song.media, true); return; }
-  const c = e.target.closest('.card'); if (c) goLive(+c.dataset.i);
+  const c = e.target.closest('.card'); if (!c) return;
+  if (arranging && song && !song.kind) { selIdx = +c.dataset.i; drawCards(); return; }
+  selIdx = -1; goLive(+c.dataset.i);
 });
+$('arrBtn').onclick = () => {
+  if (!arranging && !serviceId) { toast('Pick a service in the Set list tab first: an arrangement belongs to a service.'); return; }
+  arranging = !arranging; selIdx = arranging ? Math.max(0, liveSong === song ? liveIdx : 0) : -1;
+  drawArrBar(); drawCards(); if (!arranging) toast(arrOf(song.id) ? 'Arrangement saved for this service.' : 'Back to the song\'s own order.');
+};
+$('arrReset').onclick = async () => { if (confirm('Go back to the song\'s own order for this service?')) { arranging = false; await setArr(S.buildSlides(song, { shift: shiftFor(song), maxLines: cfg.maxLines }), 'Back to the song\'s own order.'); drawArrBar(); } };
+// Leader: make this arrangement the song's order in GH Song Book (skipped parts left out, blanks not saved)
+$('arrSave').onclick = async () => {
+  const keep = slides.filter((x) => !x.blank && !x.skip);
+  const names = []; keep.forEach((x, i) => { if (x.first || !keep[i - 1] || keep[i - 1].part !== x.part) names.push(x.part); });
+  if (!confirm(`Save this order to the song in GH Song Book for everyone?\n\norder: ${names.join(', ')}\n\nParts are saved in order; slides moved inside a part, skipped slides and blank slides are not.`)) return;
+  const lines = song.text.split('\n'); const oi = lines.findIndex((l) => /^\s*order\s*:/i.test(l));
+  const text = oi >= 0 ? lines.map((l, i) => (i === oi ? 'order: ' + names.join(', ') : l)).join('\n') : 'order: ' + names.join(', ') + '\n' + song.text;
+  try { await saveSongText(text, 'Song order saved'); await saveArr(song.id, null); arranging = false; openSong(byId(song.id) || song); drawSet(); } catch (e) { toast(errText(e)); }
+};
+// drag a box to move it
+let dragFrom = -1;
+$('cards').addEventListener('dragstart', (e) => { const c = e.target.closest('.card'); if (!c || !arranging) return; dragFrom = +c.dataset.i; e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); });
+$('cards').addEventListener('dragover', (e) => { if (dragFrom < 0) return; const c = e.target.closest('.card'); if (!c) return; e.preventDefault(); $('cards').querySelectorAll('.dropat').forEach((x) => x.classList.remove('dropat')); c.classList.add('dropat'); });
+$('cards').addEventListener('dragend', () => { dragFrom = -1; $('cards').querySelectorAll('.dropat,.dragging').forEach((x) => x.classList.remove('dropat', 'dragging')); });
+$('cards').addEventListener('drop', async (e) => {
+  const c = e.target.closest('.card'); if (dragFrom < 0 || !c) return; e.preventDefault();
+  const to = +c.dataset.i, from = dragFrom; dragFrom = -1; if (to === from) { drawCards(); return; }
+  const list = slides.slice(); const [m] = list.splice(from, 1); list.splice(to, 0, m); selIdx = to;
+  await setArr(list);
+});
+async function arrMove(i, to) { const list = slides.slice(); const [m] = list.splice(i, 1); list.splice(Math.max(0, Math.min(list.length, to)), 0, m); selIdx = Math.max(0, Math.min(list.length - 1, to)); await setArr(list); }
 
 /* ---------------- one slide: right-click menu and double-click quick edit ---------------- */
 const songSlide = (i) => (song && !song.kind ? slides[i] : null);
@@ -2113,8 +2197,28 @@ $('slEdSave').onclick = async () => {
   try { await saveSongText(S.editSlide(song.text, sl, ed), `${sl.label} changed`); $('slEd').close(); }
   catch (e) { $('slEdErr').textContent = errText(e); }
 };
-$('cards').addEventListener('dblclick', (e) => { const c = e.target.closest('.card'); if (c && songSlide(+c.dataset.i)) { e.preventDefault(); openSlideEdit(+c.dataset.i); } });
+$('cards').addEventListener('dblclick', (e) => { const c = e.target.closest('.card'); if (arranging) return; if (c && songSlide(+c.dataset.i) && !songSlide(+c.dataset.i).blank) { e.preventDefault(); openSlideEdit(+c.dataset.i); } });
 
+function arrMenu(e, i, sl) {
+  document.querySelectorAll('.menu').forEach((m) => m.remove());
+  const m = document.createElement('div'); m.className = 'menu';
+  m.style.left = Math.min(e.clientX, innerWidth - 260) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 280) + 'px';
+  const repeat = slides.filter((x) => x === sl || (sigOf(x) === sigOf(sl) && !x.blank)).length > 1;
+  m.innerHTML = `<div class="mh">This service only</div>${sl.blank ? '' : '<button data-a="rep">Repeat after this</button>'}<button data-a="skip">${sl.skip ? 'Show again (stop skipping)' : 'Skip this slide'}</button><button data-a="start">Move to the start</button><button data-a="end">Move to the end</button><button data-a="blank">Add a blank slide after this</button>${sl.blank || repeat ? '<button data-a="rm">Remove this one</button>' : ''}`;
+  document.body.appendChild(m);
+  const close = () => { m.remove(); document.removeEventListener('click', close, true); };
+  setTimeout(() => document.addEventListener('click', close, true), 0);
+  m.onclick = async (ev) => {
+    const a = (ev.target.closest('[data-a]') || {}).dataset; close(); if (!a) return;
+    const list = slides.slice();
+    if (a.a === 'rep') { list.splice(i + 1, 0, { ...sl, skip: false }); selIdx = i + 1; await setArr(list, `${sl.label} repeats after itself. Drag it where you want it.`); }
+    if (a.a === 'skip') { list[i] = sl.skip ? { ...sl, skip: false } : { ...sl, skip: true }; await setArr(list, sl.skip ? `${sl.label} is back.` : `${sl.label} is skipped for this service.`); }
+    if (a.a === 'start') await arrMove(i, 0);
+    if (a.a === 'end') await arrMove(i, list.length);
+    if (a.a === 'blank') { list.splice(i + 1, 0, { blank: true, part: 'Blank', label: 'Blank', lines: [], rows: [] }); selIdx = i + 1; await setArr(list, 'Blank slide added.'); }
+    if (a.a === 'rm') { list.splice(i, 1); selIdx = Math.min(i, list.length - 1); await setArr(list); }
+  };
+}
 let partCb = null;
 function askPart(title, hint, cur, cb) {
   const names = [...new Set([...S.parseSong(song.text).sections.filter((x) => x.hasWords).map((x) => x.name), 'Verse 1', 'Verse 2', 'Verse 3', 'Pre-Chorus', 'Chorus', 'Bridge', 'Tag', 'Ending'])];
@@ -2131,16 +2235,19 @@ $('cards').addEventListener('contextmenu', (e) => {
   const c = e.target.closest('.card'); if (!c) return;
   const i = +c.dataset.i, sl = songSlide(i); if (!sl) return;
   e.preventDefault();
+  if (arranging || sl.blank) return arrMenu(e, i, sl);
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const m = document.createElement('div'); m.className = 'menu';
   m.style.left = Math.min(e.clientX, innerWidth - 240) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 260) + 'px';
-  m.innerHTML = `<button data-a="edit">Edit words… <small class="muted">(double-click)</small></button><button data-a="dup">Duplicate slide</button><button data-a="copy">Duplicate as another part…</button><button data-a="move">Change part…</button><button data-a="song">Edit whole song…</button><button data-a="del">Delete slide</button>`;
+  m.innerHTML = `<button data-a="arr">Arrange for this service…</button><button data-a="askip">Skip this slide (this service)</button><button data-a="edit">Edit words… <small class="muted">(double-click)</small></button><button data-a="dup">Duplicate slide</button><button data-a="copy">Duplicate as another part…</button><button data-a="move">Change part…</button><button data-a="song">Edit whole song…</button><button data-a="del">Delete slide</button>`;
   document.body.appendChild(m);
   const close = () => { m.remove(); document.removeEventListener('click', close, true); };
   setTimeout(() => document.addEventListener('click', close, true), 0);
   m.onclick = async (ev) => {
     const a = (ev.target.closest('[data-a]') || {}).dataset; close(); if (!a) return;
     try {
+      if (a.a === 'arr') { if (!arranging) $('arrBtn').click(); }
+      if (a.a === 'askip') { const list = slides.slice(); list[i] = { ...sl, skip: true }; await setArr(list, `${sl.label} is skipped for this service.`); }
       if (a.a === 'edit') openSlideEdit(i);
       if (a.a === 'song') openSongEd();
       if (a.a === 'dup') await saveSongText(S.duplicateSlide(song.text, sl), `${sl.label} duplicated`);
@@ -2355,6 +2462,18 @@ document.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   if (document.querySelector('dialog[open]')) return;
+  if (song && !song.kind && slides.length && /^Arrow/.test(e.key) && (arranging || e.shiftKey) && !e.ctrlKey) {
+    e.preventDefault();
+    const cards = [...$('cards').querySelectorAll('.card')]; if (!cards.length) return;
+    const cur = selIdx >= 0 ? selIdx : Math.max(0, liveSong === song ? liveIdx : 0);
+    const top0 = cards[0].offsetTop, cols = Math.max(1, cards.filter((x) => x.offsetTop === top0).length);
+    const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+    const to = Math.max(0, Math.min(slides.length - 1, cur + d));
+    if (arranging && e.altKey) { arrMove(cur, to); return; }
+    selIdx = to; drawCards(); if (cards[to]) cards[to].scrollIntoView({ block: 'nearest' }); return;
+  }
+  if (e.key === 'Enter' && selIdx >= 0 && song && !song.kind && !e.altKey) { e.preventDefault(); const i = selIdx; if (!arranging) selIdx = -1; goLive(i); return; }
+  if (e.key === 'Escape' && arranging) { e.preventDefault(); $('arrBtn').click(); return; }
   const c = comboOf(e);
   if (!c) return;
   if (/^[1-9]$/.test(c)) { e.preventDefault(); const k = c; jumpToPart((n) => new RegExp('^verse\\s*' + k + '\\b', 'i').test(n) || (k === '1' && /^verse$/i.test(n)), 'Verse ' + k); return; }
