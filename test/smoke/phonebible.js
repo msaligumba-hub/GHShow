@@ -11,9 +11,11 @@ module.exports = async (ctx) => {
   await pj("document.querySelector('[data-bk=\"42\"]').click()"); await h.wait(200);
   await pj("document.querySelector('[data-ch=\"3\"]').click()"); await h.wait(200);
   await pj("document.querySelector('[data-vs=\"16\"]').click()"); await h.wait(2000);
-  console.log('[pbb] tab', await pj("tab"), '| results', await pj("document.getElementById('bTiles').children.length"), await pj("document.getElementById('bResTitle').textContent"));
-  await pj("document.querySelector('#bTiles .tile').click()"); await h.wait(800);
-  console.log('[pbb] after tap', await h.js("JSON.stringify({live: liveSong && liveSong.id, idx: liveIdx, mode})"), '| phone tab', await pj('tab'));
+  console.log('[pbb] tap verse 16', await h.js("JSON.stringify({live: liveSong && liveSong.id, label: liveSlides[liveIdx] && liveSlides[liveIdx].label, mode})"), '| phone tab', await pj('tab'));
+  await pj("document.getElementById('bNext').click()"); await h.wait(700);
+  console.log('[pbb] next', await h.js("liveSlides[liveIdx].label"), '| highlighted', await pj("(document.querySelector('.nums .live')||{}).textContent"));
+  await pj("document.querySelector('[data-vs=\"3\"]').click()"); await h.wait(900);
+  console.log('[pbb] tap verse 3', await h.js("liveSlides[liveIdx].label"));
   fs.writeFileSync(ctx.out + '/pbb-bible.png', (await ph.webContents.capturePage()).toPNG());
   await pj("document.querySelector('[data-t=live]').click()"); await h.wait(300);
   await pj("document.getElementById('liveBtn').click()"); await h.wait(700);

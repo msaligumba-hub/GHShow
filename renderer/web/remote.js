@@ -93,8 +93,9 @@ function draw() {
   if (leader && st.item) $('leaderBox').innerHTML = st.item.slides.map((s, i) => `<button class="part${i === st.liveIdx ? ' cur' : ''}" data-goto="${i}"><b>${esc(s.label.toUpperCase())}</b><div class="chord">${(s.rows || []).map((r) => (r.c ? `<div class="c">${esc(r.c)}</div>` : '') + `<div class="w">${esc(r.w)}</div>`).join('')}</div></button>`).join('');
   // Bible results stay on the Bible tab
   const isBib = o && o.kind === 'bible';
+  if (tab === 'bible' && bb.ch) drawBrowse();
   $('bRes').hidden = !isBib;
-  if (isBib) { $('bResTitle').textContent = o.title; $('bTiles').innerHTML = tilesHtml(o, st.openLiveIdx); }
+  if (isBib) $('bTiles').innerHTML = tilesHtml(o, st.openLiveIdx);
   // live on/off and the screens
   const live = !st.stopped;
   $('liveBtn').textContent = live ? '● LIVE · tap to stop' : '▶ Off · tap to resume';
@@ -128,16 +129,20 @@ function drawBrowse() {
   const books = cat.books || [];
   $('bBack').hidden = bb.book < 0;
   if (!books.length) { $('bBrowse').innerHTML = '<p class="muted small">Loading the books…</p>'; return; }
+  $('bHint').hidden = !!bb.ch;
   if (bb.book < 0) {
-    $('bBrowseTitle').textContent = 'Books';
+    $('bBrowseTitle').textContent = 'Bible';
     const list = (a, b) => books.slice(a, b).map((x, i) => `<button data-bk="${a + i}">${esc(x.en)}</button>`).join('');
     $('bBrowse').innerHTML = `<div class="sec">OLD TESTAMENT</div><div class="bks">${list(0, 39)}</div><div class="sec">NEW TESTAMENT</div><div class="bks">${list(39, 66)}</div>`;
   } else if (!bb.ch) {
     const b = books[bb.book]; $('bBrowseTitle').textContent = b.en;
     $('bBrowse').innerHTML = `<div class="nums">${b.ch.map((n, i) => `<button data-ch="${i + 1}">${i + 1}</button>`).join('')}</div>`;
   } else {
-    const b = books[bb.book], n = b.ch[bb.ch - 1] || 0; $('bBrowseTitle').textContent = `${b.en} ${bb.ch}`;
-    $('bBrowse').innerHTML = `<button data-whole style="width:100%;margin-bottom:6px">Whole chapter</button><div class="nums">${Array.from({ length: n }, (_, i) => `<button data-vs="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+    const b = books[bb.book], n = b.ch[bb.ch - 1] || 0, ref = `${b.en} ${bb.ch}`; $('bBrowseTitle').textContent = ref;
+    // the verse on the screen now, if it is from this chapter
+    let lv = 0; const o = st && st.open;
+    if (o && o.kind === 'bible' && st.openLiveIdx >= 0 && (o.title || '').startsWith(ref)) lv = +((o.slides[st.openLiveIdx].label.match(/(\d+)(?:-\d+)?(?:\s*\(\d+\/\d+\))?$/) || [])[1] || 0);
+    $('bBrowse').innerHTML = `<div class="small muted" style="margin:4px 0 8px">Tap a verse to show it. Next goes on to the next verse.</div><div class="nums">${Array.from({ length: n }, (_, i) => `<button data-vs="${i + 1}" class="${i + 1 === lv ? 'live' : ''}">${i + 1}</button>`).join('')}</div>`;
   }
 }
 function drawSongs() {
@@ -167,8 +172,7 @@ document.addEventListener('click', (e) => {
   if ((b = t('.tile[data-i]'))) return cmd('goto', { key: st.open.key, i: +b.dataset.i });
   if ((b = t('[data-bk]'))) { bb = { book: +b.dataset.bk, ch: (cat.books[+b.dataset.bk].ch.length === 1 ? 1 : 0) }; return drawBrowse(); }
   if ((b = t('[data-ch]'))) { bb.ch = +b.dataset.ch; return drawBrowse(); }
-  if ((b = t('[data-vs]'))) return findBible(`${cat.books[bb.book].en} ${bb.ch}:${b.dataset.vs}`, true);
-  if ((b = t('[data-whole]'))) return findBible(`${cat.books[bb.book].en} ${bb.ch}`, true);
+  if ((b = t('[data-vs]'))) { const ref = `${cat.books[bb.book].en} ${bb.ch}`; cmd('bibleShow', { ref, v: +b.dataset.vs }); addRecent(ref); return; }
   if ((b = t('[data-goto]'))) return cmd('goto', +b.dataset.goto);
   if ((b = t('[data-showfirst]'))) { e.stopPropagation(); cmd('goto', { key: b.dataset.showfirst, i: 0 }); return setTab('live'); }
   if ((b = t('[data-open]'))) { cmd('preview', b.dataset.open); return setTab('live'); }
@@ -200,12 +204,16 @@ $('scrS').onclick = () => cmd('screen', { role: 'stage', on: !(st && st.screens 
 // Bible
 const recent = JSON.parse(localStorage.getItem('ghshow.bible') || '[]');
 function drawRecent() { $('bRecent').innerHTML = recent.map((r) => `<button data-ref="${esc(r)}">${esc(r)}</button>`).join(''); }
-function findBible(ref, browsing) {
+function addRecent(ref) { const i = recent.indexOf(ref); if (i >= 0) recent.splice(i, 1); recent.unshift(ref); recent.splice(6); localStorage.setItem('ghshow.bible', JSON.stringify(recent)); drawRecent(); }
+// a recent chapter chip opens that chapter in the list
+function openChapter(ref) {
+  const m = String(ref).match(/^(.*?)\s(\d+)$/); const i = m ? (cat.books || []).findIndex((x) => x.en === m[1]) : -1;
+  if (i < 0) return false; bb = { book: i, ch: +m[2] }; drawBrowse(); return true;
+}
+function findBible(ref) {
   ref = String(ref || '').trim(); if (!ref) return;
-  cmd('bible', ref); if (!browsing) $('bRef').value = ref;
-  note('Looking up ' + ref + '…'); window.scrollTo({ top: 0, behavior: 'smooth' });
-  const i = recent.indexOf(ref); if (i >= 0) recent.splice(i, 1); recent.unshift(ref); recent.splice(8);
-  localStorage.setItem('ghshow.bible', JSON.stringify(recent)); drawRecent();
+  cmd('bible', ref); $('bRef').value = ref;
+  note('Looking up ' + ref + '…');
 }
 $('bGo').onclick = () => findBible($('bRef').value);
 $('bRef').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findBible($('bRef').value); } });
@@ -218,7 +226,7 @@ $('qScrS').onclick = () => cmd('screen', { role: 'stage', on: !(st && st.screens
 function canva(show) { const link = $('cvLink').value.trim(); if (!link) { $('cvLink').focus(); return; } cmd('canvaAdd', { link, show }); $('cvLink').value = ''; note(show ? 'Adding the design…' : 'Adding to Media…'); }
 $('cvShow').onclick = () => canva(true);
 $('cvAdd').onclick = () => canva(false);
-$('bRecent').onclick = (e) => { const b = e.target.closest('[data-ref]'); if (b) findBible(b.dataset.ref); };
+$('bRecent').onclick = (e) => { const b = e.target.closest('[data-ref]'); if (b && !openChapter(b.dataset.ref)) findBible(b.dataset.ref); };
 drawRecent();
 
 // quick messages

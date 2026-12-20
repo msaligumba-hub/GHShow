@@ -2015,6 +2015,12 @@ window.gh.on('remote-cmd', async ({ cmd, arg, from }) => {
   else if (cmd === 'prevSong') nextSong(-1);
   else if (cmd === 'stop') stopPresenting();
   else if (cmd === 'bible' && arg) { $('bibRef').value = String(arg).slice(0, 60); await findVerse(String(arg)); if (!(song && song.kind === 'bible')) tellPhone($('bibMsg').textContent || 'That verse was not found.'); }
+  else if (cmd === 'bibleShow' && arg && arg.ref) {   // phone Bible list: load the chapter, show the verse tapped (Next goes on to the next verse)
+    const vnum = (sl) => +((sl.label.match(/(\d+)(?:-\d+)?(?:\s*\(\d+\/\d+\))?$/) || [])[1] || 0);
+    if (!(song && song.kind === 'bible' && song.entry && song.entry.ref === String(arg.ref))) { await findVerse(String(arg.ref)); }
+    if (song && song.kind === 'bible') { const i = song.slides.findIndex((x) => vnum(x) === +arg.v); goLive(i >= 0 ? i : 0); }
+    else tellPhone($('bibMsg').textContent || 'That chapter was not found.');
+  }
   else if (cmd === 'canvaAdd' && arg && arg.link) {
     try {
       const r = await window.gh.invoke('canva-add', { link: String(arg.link).slice(0, 600) });

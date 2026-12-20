@@ -88,6 +88,8 @@
   .liverow button.off{color:var(--mute);border-style:dashed}
   .bks{display:grid;grid-template-columns:1fr 1fr;gap:6px}.bks button{min-height:38px;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .nums{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.nums button{min-height:42px;padding:0;font-weight:700}
+  .nums button.live{background:#2a1a0e;border-color:var(--live);color:#ffb37a}
+  details summary{cursor:pointer;color:var(--mute);font-size:13px}
   .sec{font-size:11px;letter-spacing:.06em;color:var(--mute);margin:10px 0 4px;font-weight:700}
   .chord{font-family:Consolas,monospace;white-space:pre;font-size:13px;overflow-x:auto}
   .chord .c{color:#ffcf6b;font-weight:700}.chord .w{color:#fff;margin-bottom:4px}
@@ -141,16 +143,14 @@
     </div>
     <!-- BIBLE -->
     <div id="t-bible" hidden>
-      <h2>Bible</h2>
-      <div class="row"><input type="text" id="bRef" placeholder="John 3:16-18  ·  Awit 23" autocomplete="off" enterkeyhint="go"><button class="primary" id="bGo" style="flex:0 0 90px">Find</button></div>
+      <h2><button id="bBack" hidden style="min-height:34px;padding:0 12px">‹</button><span id="bBrowseTitle">Bible</span></h2>
+      <div class="small muted" id="bHint">Pick a book, then a chapter, then tap a verse to show it.</div>
       <div class="chips" id="bRecent"></div>
-      <div id="bRes" hidden>
-        <h2 id="bResTitle"></h2>
-        <div class="small muted">Tap a verse to show it on the screen.</div>
-        <div class="tiles" id="bTiles"></div>
-      </div>
-      <h2 style="margin-top:16px"><button id="bBack" hidden style="min-height:32px;padding:0 10px">‹</button><span id="bBrowseTitle">Books</span></h2>
       <div id="bBrowse"></div>
+      <details class="card" id="bType"><summary>Type a verse instead</summary>
+        <div class="row"><input type="text" id="bRef" placeholder="John 3:16-18  ·  Awit 23" autocomplete="off" enterkeyhint="go"><button class="primary" id="bGo" style="flex:0 0 90px">Find</button></div>
+        <div id="bRes" hidden><div class="small muted" style="margin-top:8px">Tap a verse to show it.</div><div class="tiles" id="bTiles"></div></div>
+      </details>
     </div>
     <!-- MEDIA -->
     <div id="t-media" hidden>
