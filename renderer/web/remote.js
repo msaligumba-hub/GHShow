@@ -1,9 +1,9 @@
-// GH Show phone remote. Runs in the phone's browser; talks to GH Show over the church network.
+// GH Show phone remote: controls everything on GH Show over the church network.
 'use strict';
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = localStorage.getItem('ghshow.token') || '';
-let role = 'remote', st = null, es = null, tab = 'remote', msgType = 0;
+let role = 'remote', st = null, cat = { songs: [], media: [], folders: [] }, es = null, tab = 'live', msgType = 0, mFolder = '';
 
 const MSG = [
   { icon: '🚗', label: 'Parking', tag: 'Plate number', text: (t) => `The owner of the car with plate ${t || '[PLATE]'}, please move your car. It is blocking the gate.` },
@@ -12,8 +12,11 @@ const MSG = [
   { icon: '📱', label: 'Find a person', tag: 'Name', text: (t) => `${t || '[NAME]'}, please check your phone or come to the welcome desk.` },
   { icon: '✏️', label: 'Custom', tag: '', text: () => '' },
 ];
+// what each role may see
+const TABS = { remote: ['live', 'set', 'songs', 'bible', 'media', 'more'], leader: ['live', 'set'], speaker: ['live'], nursery: ['more'] };
 
 async function cmd(c, arg) {
+  if (navigator.vibrate) navigator.vibrate(10);
   try {
     const r = await fetch('/api/cmd', { method: 'POST', body: JSON.stringify({ token, cmd: c, arg }) });
     const j = await r.json();
@@ -21,80 +24,165 @@ async function cmd(c, arg) {
     if (!j.ok) note(j.error);
   } catch (e) { note('Not connected. Check the Wi-Fi.'); }
 }
-function note(t) { $('note').textContent = t || ''; clearTimeout(note.t); if (t) note.t = setTimeout(() => { $('note').textContent = ''; }, 4000); }
+function note(t) { const n = $('note'); n.textContent = t || ''; n.hidden = !t; clearTimeout(note.t); if (t) note.t = setTimeout(() => { n.hidden = true; }, 2600); }
 function signedOut() { localStorage.removeItem('ghshow.token'); token = ''; if (es) es.close(); show('join'); }
-function show(which) { $('join').hidden = which !== 'join'; $('main').hidden = which !== 'main'; $('tabs').hidden = which !== 'main' || role === 'stage'; }
+function show(which) { $('join').hidden = which !== 'join'; $('app').hidden = which !== 'app'; }
 
 function connect() {
   if (!token) { $('conn').textContent = 'Not connected'; return show('join'); }
   if (es) es.close();
   es = new EventSource('/api/events?token=' + encodeURIComponent(token));
-  es.onopen = () => { $('dot').classList.add('on'); $('conn').textContent = 'Connected'; };
+  es.onopen = () => { $('dot').classList.add('on'); $('conn').textContent = ''; };
   es.onerror = async () => {
     $('dot').classList.remove('on'); $('conn').textContent = 'Reconnecting…';
     try { const r = await fetch('/api/events?token=' + encodeURIComponent(token), { method: 'HEAD' }); if (r.status === 401) signedOut(); } catch (e) { /* offline */ }
   };
   es.addEventListener('hello', (e) => {
-    const h = JSON.parse(e.data);
-    role = h.role;
+    const h = JSON.parse(e.data); role = h.role;
     if (h.accent) document.documentElement.style.setProperty('--accent', h.accent);
-    $('role').hidden = false; $('role').textContent = { remote: 'Remote', leader: 'Worship leader', speaker: 'Speaker', stage: 'Stage view', nursery: 'Messages' }[role] || role;
+    $('role').hidden = false; $('role').textContent = { remote: 'Full control', leader: 'Worship leader', speaker: 'Speaker', stage: 'Stage view', nursery: 'Messages' }[role] || role;
     if (role === 'stage') { location.href = '/stage'; return; }
-    show('main'); draw();
+    const allowed = TABS[role] || TABS.remote;
+    document.querySelectorAll('#tabs button').forEach((b) => { b.hidden = !allowed.includes(b.dataset.t); });
+    $('tabs').style.gridTemplateColumns = `repeat(${allowed.length},1fr)`;
+    $('tabs').hidden = allowed.length < 2;
+    $('ctl').hidden = role === 'nursery';
+    document.querySelectorAll('#ctl .sm button').forEach((b) => { b.hidden = role === 'speaker' || (role === 'leader' && !['bPrevSong', 'bNextSong'].includes(b.id)); });
+    setTab(allowed[0]);
+    show('app'); draw();
   });
   es.addEventListener('state', (e) => { st = JSON.parse(e.data); draw(); });
+  es.addEventListener('catalog', (e) => { cat = JSON.parse(e.data); drawSongs(); drawMedia(); drawBgs(); });
+}
+
+function setTab(t) {
+  tab = t;
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  ['live', 'set', 'songs', 'bible', 'media', 'more'].forEach((x) => { $('t-' + x).hidden = x !== t; });
+  window.scrollTo(0, 0);
+  if (t === 'live') { const l = document.querySelector('.tile.live'); if (l) l.scrollIntoView({ block: 'center' }); }
 }
 
 function draw() {
   if (!st) return;
-  const speaker = role === 'speaker', leader = role === 'leader', msgOnly = role === 'nursery';
-  const pv = $('pv');
-  pv.classList.toggle('off', !st.live || st.mode !== 'lyrics');
-  $('pvLive').hidden = !(st.live && st.mode !== 'clear');
-  $('pvText').innerHTML = st.mode === 'black' ? 'Black screen' : st.mode === 'logo' ? 'Logo' : st.mode === 'media' ? esc(st.media || 'Picture or video') : st.live ? (st.live.lines || []).map((l) => `<div>${esc(l)}</div>`).join('') : 'Nothing on the screen';
-  const it = st.item;
-  $('title').textContent = it ? it.title : 'Nothing open';
-  $('sub').textContent = it ? [it.sub, st.next ? 'Next: ' + st.next : ''].filter(Boolean).join(' · ') : '';
-  $('parts').innerHTML = it ? it.slides.map((s, i) => `<button class="${i === st.liveIdx ? 'on' : ''}" data-goto="${i}">${esc(s.label)}</button>`).join('') : '';
-  $('parts').hidden = speaker || msgOnly;
-  $('bigBtns').hidden = msgOnly;
-  $('screenBtns').hidden = speaker || leader || msgOnly;
-  $('bMsg').hidden = speaker || leader;
-  $('setBox').hidden = speaker || msgOnly || (tab !== 'songs' && tab !== 'remote');
-  $('set').innerHTML = (st.set || []).map((x) => `<li class="${it && x.key === it.key ? 'cur' : ''}" data-open="${esc(x.key)}"><span>${esc(x.title)}</span><small>${esc(x.tag || '')}</small></li>`).join('');
-  // worship leader: the words and chords of the open song, tap a part to show it
+  // what is on the screen
+  const pv = $('pv'), m = st.mode, onScreen = st.live && m === 'lyrics' && !st.stopped;
+  pv.classList.toggle('live', !!(onScreen || (m === 'media' && st.liveMedia)));
+  $('pvSt').textContent = st.stopped ? 'STOPPED' : m === 'black' ? 'BLACK' : m === 'logo' ? 'LOGO' : m === 'media' ? 'MEDIA' : onScreen ? 'LIVE' : 'CLEAR';
+  $('pvText').innerHTML = st.stopped ? (st.canResume ? 'Stopped · press Resume to bring it back' : 'Stopped') : m === 'media' ? esc(st.liveMedia ? st.liveMedia.name : 'Picture or video')
+    : m === 'black' ? 'Black screen' : m === 'logo' ? 'Logo' : onScreen ? st.live.lines.map((l) => `<div>${esc(l)}</div>`).join('') : '<span class="muted">Nothing on the screen</span>';
+  $('liveWhat').textContent = st.liveTitle ? `On the screen: ${st.liveTitle}${st.liveLabel ? ' · ' + st.liveLabel : ''}` : '';
+  $('hTitle').textContent = st.serviceName ? `${st.serviceName}` : 'GH Show';
+  $('mediaCtl').hidden = !(m === 'media' && st.liveMedia && st.liveMedia.type !== 'image') || role !== 'remote';
+  $('cueRow').hidden = !st.cue || role !== 'remote'; if (st.cue) $('cueName').textContent = `In Next: ${st.cue.name}`;
+  // the open item
+  const o = st.open;
+  $('openTitle').textContent = o ? o.title : 'Nothing open';
+  $('openSub').textContent = o ? o.sub || '' : 'Pick something in the Set list.';
+  $('previewNote').hidden = !o || o.isLive || !o.slides.length;
+  const leader = role === 'leader';
+  $('tiles').hidden = leader;
+  if (o && !leader) {
+    const li = st.openLiveIdx;
+    let nx = li >= 0 ? li + 1 : o.slides.findIndex((x) => !x.skip);
+    while (nx >= 0 && nx < o.slides.length && o.slides[nx].skip) nx++;
+    $('tiles').innerHTML = o.slides.map((x, i) => `<button class="tile${i === li ? ' live' : i === nx && !st.stopped ? ' next' : ''}${x.skip ? ' skip' : ''}" data-i="${i}"><b><i style="background:${x.color}"></i>${esc(x.label)}${i === li ? '<em>LIVE</em>' : i === nx && !st.stopped ? '<em>NEXT</em>' : ''}</b><span>${esc(x.text)}</span></button>`).join('') || '<p class="muted small">No slides.</p>';
+  }
+  // worship leader: words and chords of the open song
   $('leaderBox').hidden = !leader;
-  if (leader && it) $('leaderBox').innerHTML = it.slides.map((s, i) => `<div class="part${i === st.liveIdx ? ' cur' : ''}" data-goto="${i}"><b>${esc(s.label.toUpperCase())}</b><div class="chord">${(s.rows || []).map((r) => (r.c ? `<div class="c">${esc(r.c)}</div>` : '') + `<div class="w">${esc(r.w)}</div>`).join('')}</div></div>`).join('');
-  if (tab === 'stage' && st.item) { /* stage tab just opens the stage page */ }
+  if (leader && st.item) $('leaderBox').innerHTML = st.item.slides.map((s, i) => `<button class="part${i === st.liveIdx ? ' cur' : ''}" data-goto="${i}"><b>${esc(s.label.toUpperCase())}</b><div class="chord">${(s.rows || []).map((r) => (r.c ? `<div class="c">${esc(r.c)}</div>` : '') + `<div class="w">${esc(r.w)}</div>`).join('')}</div></button>`).join('');
+  // control bar
+  document.querySelectorAll('[data-cmd]').forEach((b) => b.classList.toggle('on', b.dataset.cmd === m && !st.stopped));
+  $('bStop').textContent = st.stopped ? '▶ Resume' : 'Stop'; $('bStop').classList.toggle('on', !!st.stopped);
+  // set list
+  $('svcName').textContent = st.serviceDate ? `· ${st.serviceDate}` : '';
+  const liveKey = st.item && st.openLiveIdx >= 0 ? o.key : (st.item ? st.item.key : '');
+  $('setList').innerHTML = (st.set || []).map((x) => `<li class="${x.key === liveKey && st.liveIdx >= 0 ? 'cur' : o && x.key === o.key ? 'open' : ''}" data-open="${esc(x.key)}"><span class="t"><b>${esc(x.title || '')}</b><small>${esc({ song: 'Song', bible: 'Bible', slide: 'Slide', doc: 'File' }[x.kind] || '')}</small></span>${x.tag ? `<span class="kchip">${esc(x.tag)}</span>` : ''}<button data-showfirst="${esc(x.key)}">Show</button></li>`).join('') || '<li class="muted small">No service picked on GH Show.</li>';
+  // screens
+  if (st.screens) { $('scrP').textContent = st.screens.projector ? 'On' : 'Off'; $('scrP').classList.toggle('on', st.screens.projector); $('scrS').textContent = st.screens.stage ? 'On' : 'Off'; $('scrS').classList.toggle('on', st.screens.stage); }
+  drawMedia(); drawBgs();
 }
 
+function drawSongs() {
+  const q = $('sq').value.trim().toLowerCase();
+  const inSet = new Set((st && st.set || []).map((x) => x.key));
+  const list = (cat.songs || []).filter((s) => !q || (s.t + ' ' + s.a).toLowerCase().includes(q)).slice(0, 150);
+  $('songList').innerHTML = list.map((s) => `<li data-song="${esc(s.id)}"><span class="t"><b>${esc(s.t)}</b><small>${esc(s.a)}</small></span>${s.k ? `<span class="kchip">${esc(s.k)}</span>` : ''}${inSet.has(s.id) ? '<span class="kchip">in set</span>' : `<button data-add="${esc(s.id)}">+ Set</button>`}</li>`).join('') || '<li class="muted small">No songs found.</li>';
+}
+function drawMedia() {
+  const folders = ['', ...(cat.folders || [])];
+  $('mFolders').innerHTML = folders.map((f) => `<button class="${f === mFolder ? 'on' : ''}" data-mf="${esc(f)}">${esc(f || 'All')}</button>`).join('');
+  const items = (cat.media || []).filter((x) => !mFolder || x.folder === mFolder);
+  const liveId = st && st.liveMedia && st.liveMedia.id, cueId = st && st.cue && st.cue.id;
+  $('mGrid').innerHTML = items.map((x) => `<button class="mtile${x.id === liveId ? ' live' : x.id === cueId ? ' cued' : ''}" data-m="${esc(x.id)}">${x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy">` : `<span class="ph">${{ video: '▶', youtube: '▶', facebook: 'f', canva: 'C' }[x.type] || '▣'}</span>`}<span class="k">${esc(String(x.type).toUpperCase())}</span><span class="n">${esc(x.name)}</span></button>`).join('') || '<p class="muted small">No media.</p>';
+}
+function drawBgs() {
+  const items = (cat.media || []).filter((x) => x.type === 'image' || x.type === 'video');
+  const cur = st && st.bg;
+  $('bgGrid').innerHTML = `<button class="mtile${!cur ? ' bgon' : ''}" data-bg=""><span class="ph">✕</span><span class="n">None (black)</span></button>` + items.map((x) => `<button class="mtile${x.id === cur ? ' bgon' : ''}" data-bg="${esc(x.id)}">${x.url ? `<img src="${esc(x.url)}" alt="" loading="lazy">` : '<span class="ph">▶</span>'}<span class="n">${esc(x.name)}</span></button>`).join('');
+}
+
+// taps
 document.addEventListener('click', (e) => {
-  const g = e.target.closest('[data-goto]'); if (g) return cmd('goto', +g.dataset.goto);
-  const o = e.target.closest('[data-open]'); if (o) return cmd('open', o.dataset.open);
-  const c = e.target.closest('[data-cmd]'); if (c) return cmd(c.dataset.cmd);
+  const t = (sel) => e.target.closest(sel);
+  let b;
+  if ((b = t('[data-t]'))) return setTab(b.dataset.t);
+  if ((b = t('.tile[data-i]'))) return cmd('goto', { key: st.open.key, i: +b.dataset.i });
+  if ((b = t('[data-goto]'))) return cmd('goto', +b.dataset.goto);
+  if ((b = t('[data-showfirst]'))) { e.stopPropagation(); cmd('goto', { key: b.dataset.showfirst, i: 0 }); return setTab('live'); }
+  if ((b = t('[data-open]'))) { cmd('preview', b.dataset.open); return setTab('live'); }
+  if ((b = t('[data-add]'))) { e.stopPropagation(); cmd('addSong', b.dataset.add); return note('Added to the service.'); }
+  if ((b = t('[data-song]'))) { cmd('preview', b.dataset.song); return setTab('live'); }
+  if ((b = t('[data-mf]'))) { mFolder = b.dataset.mf; return drawMedia(); }
+  if ((b = t('[data-m]'))) { cmd('mediaLive', b.dataset.m); return note('Showing it now.'); }
+  if ((b = t('[data-bg]'))) { cmd('bg', b.dataset.bg); return; }
+  if ((b = t('[data-cmd]'))) return cmd(b.dataset.cmd);
 });
+// hold a media tile: put it in Next (cue) instead of showing it
+let holdT = null;
+document.addEventListener('touchstart', (e) => { const b = e.target.closest('[data-m]'); if (!b) return; holdT = setTimeout(() => { holdT = 'done'; cmd('mediaCue', b.dataset.m); note('Put in Next. Tap "Show it now" on the Live tab.'); }, 550); }, { passive: true });
+document.addEventListener('touchend', (e) => { if (holdT === 'done') { e.preventDefault(); } clearTimeout(holdT); setTimeout(() => { holdT = null; }, 50); });
+document.addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-m]'); if (b) { e.preventDefault(); cmd('mediaCue', b.dataset.m); note('Put in Next.'); } });
+document.addEventListener('click', (e) => { if (holdT === 'done' && e.target.closest('[data-m]')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+
 $('bNext').onclick = () => cmd('next');
 $('bPrev').onclick = () => cmd('prev');
-$('tabs').onclick = (e) => {
-  const b = e.target.closest('[data-t]'); if (!b) return;
-  if (b.dataset.t === 'stage') { location.href = '/stage'; return; }
-  tab = b.dataset.t; document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
-  if (tab === 'songs') $('setBox').scrollIntoView({ behavior: 'smooth' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
-};
+$('bNextSong').onclick = () => cmd('nextSong');
+$('bPrevSong').onclick = () => cmd('prevSong');
+$('mToggle').onclick = () => cmd('mediaToggle');
+$('mRestart').onclick = () => cmd('mediaRestart');
+$('mClear').onclick = () => cmd('clear');
+$('cueGo').onclick = () => cmd('cueGo');
+$('sq').oninput = drawSongs;
+$('scrP').onclick = () => cmd('screen', { role: 'projector', on: !(st && st.screens && st.screens.projector) });
+$('scrS').onclick = () => cmd('screen', { role: 'stage', on: !(st && st.screens && st.screens.stage) });
+// Bible
+const recent = JSON.parse(localStorage.getItem('ghshow.bible') || '[]');
+function drawRecent() { $('bRecent').innerHTML = recent.map((r) => `<button data-ref="${esc(r)}">${esc(r)}</button>`).join(''); }
+function findBible(ref) {
+  ref = String(ref || '').trim(); if (!ref) return;
+  cmd('bible', ref); setTab('live');
+  const i = recent.indexOf(ref); if (i >= 0) recent.splice(i, 1); recent.unshift(ref); recent.splice(8);
+  localStorage.setItem('ghshow.bible', JSON.stringify(recent)); drawRecent();
+}
+$('bGo').onclick = () => findBible($('bRef').value);
+$('bRef').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findBible($('bRef').value); } });
+$('bRecent').onclick = (e) => { const b = e.target.closest('[data-ref]'); if (b) findBible(b.dataset.ref); };
+drawRecent();
 
 // quick messages
 function drawTypes() {
-  $('types').innerHTML = MSG.map((m, i) => `<button class="${i === msgType ? 'on' : ''}" data-t="${i}">${m.icon} ${esc(m.label)}</button>`).join('');
+  $('types').innerHTML = MSG.map((m, i) => `<button class="${i === msgType ? 'on' : ''}" data-ty="${i}">${m.icon} ${esc(m.label)}</button>`).join('');
   const m = MSG[msgType];
   $('mTag').hidden = !m.tag; $('mTag').placeholder = m.tag;
   $('mText').value = m.text($('mTag').value.trim());
 }
 $('bMsg').onclick = () => { $('sheet').hidden = false; drawTypes(); };
-$('types').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) { msgType = +b.dataset.t; $('mTag').value = ''; drawTypes(); } };
+$('types').onclick = (e) => { const b = e.target.closest('[data-ty]'); if (b) { msgType = +b.dataset.ty; $('mTag').value = ''; drawTypes(); } };
 $('mTag').oninput = () => { $('mText').value = MSG[msgType].text($('mTag').value.trim()); };
 $('mCancel').onclick = () => { $('sheet').hidden = true; };
 $('mSend').onclick = () => { const text = $('mText').value.trim(); if (!text) return; cmd('message', { text, icon: MSG[msgType].icon, kind: MSG[msgType].label }); $('sheet').hidden = true; note('Message sent to the screen.'); };
-$('mClear').onclick = () => { cmd('clearMessage'); $('sheet').hidden = true; };
+$('mClearMsg').onclick = () => { cmd('clearMessage'); $('sheet').hidden = true; };
 
 // joining with the PIN
 $('jGo').onclick = async () => {
@@ -109,4 +197,7 @@ $('jGo').onclick = async () => {
 };
 $('jName').value = localStorage.getItem('ghshow.name') || '';
 $('jName').onchange = () => localStorage.setItem('ghshow.name', $('jName').value);
+// keep the screen awake while the remote is open
+async function wake() { try { if (navigator.wakeLock && document.visibilityState === 'visible') await navigator.wakeLock.request('screen'); } catch (e) { /* not allowed */ } }
+document.addEventListener('visibilitychange', wake); wake();
 connect();

@@ -205,7 +205,9 @@ function send() {
   publishRemote(projector, pm);
 }
 // what phones see: the open item, its parts, the set list, and what is on the screen
+let lastPub = null;
 function publishRemote(projector, pm) {
+  if (projector) lastPub = [projector, pm]; else if (lastPub) [projector, pm] = lastPub; else return;
   const it = liveSong || song;
   const list = setEntries();
   const idx = it && it === liveSong ? liveIdx : -1;
@@ -215,9 +217,30 @@ function publishRemote(projector, pm) {
     live: liveSlides[liveIdx] && pm === 'lyrics' ? { lines: projector.doc ? [`${liveSong.title} · ${liveSlides[liveIdx].label}`] : projector.bible ? [projector.bible.ref, projector.bible.a.text] : projector.slide ? [projector.slide.heading, ...(projector.slide.details || [])] : projector.lines } : null,
     item: it ? { key: it.id, title: it.title, sub: it.kind ? it.sub : [it.artist, keyFor(it) && 'Key ' + keyFor(it)].filter(Boolean).join(' · '), slides: (it === liveSong ? liveSlides : slides).map((x) => ({ label: x.label, rows: x.rows })) } : null,
     liveIdx: idx, next: nx ? nx.label.replace(/^Next: /, '') : '',
-    set: list.map((e) => ({ key: e.key, title: entryTitle(e), tag: e.kind === 'song' ? keyFor(byId(e.id)) : e.kind === 'bible' ? 'Bible' : e.kind === 'doc' ? 'File' : 'Slide' })),
+    set: list.map((e) => ({ key: e.key, kind: e.kind, title: entryTitle(e), tag: e.kind === 'song' ? keyFor(byId(e.id)) : e.kind === 'bible' ? 'Bible' : e.kind === 'doc' ? 'File' : 'Slide' })),
     message: qmsg,
+    // for the full phone remote: the item open on GH Show (it may not be live yet), and everything on the screens
+    open: song ? { key: song.id, title: song.title || song.ref || '', kind: song.kind || 'song', isLive: song === liveSong, sub: song.kind ? song.sub || '' : [song.artist, keyFor(song) && 'Key ' + keyFor(song)].filter(Boolean).join(' · '),
+      slides: slides.map((x) => ({ label: x.label, part: x.part, color: x.bible ? '#9db7ff' : x.slide ? '#8be3b1' : x.doc ? '#e0a6ff' : S.partColor(x.part || ''), text: x.blank ? '(blank)' : x.bible ? x.bible.a.text.slice(0, 90) : x.slide ? x.slide.heading || '' : x.doc ? `Page ${x.doc.n}` : (x.lines || []).slice(0, 2).join(' / '), skip: !!x.skip })) } : null,
+    liveTitle: liveSong ? liveSong.title || liveSong.ref || '' : '', liveLabel: liveSlides[liveIdx] ? liveSlides[liveIdx].label : '',
+    openLiveIdx: song && song === liveSong ? liveIdx : -1,
+    stopped, canResume: !!(stopped && resumeState),
+    liveMedia: liveMedia && !liveMedia.stopScreen ? { id: liveMedia.id, name: liveMedia.name, type: liveMedia.type, state: liveMedia.state } : null,
+    cue: cue ? { id: cue.id, name: cue.name, type: cue.type } : null,
+    bg: (cfg.background && cfg.background.type !== 'none') ? (cfg.background.media || ('bi:' + (cfg.background.file || ''))) : '',
+    screens: { projector: !(cfg.outputsOff || {}).projector, stage: !(cfg.outputsOff || {}).stage },
+    serviceName: (currentService() || {}).name || '', serviceDate: (currentService() || {}).date || '',
   });
+  publishCatalog();
+}
+// songs, media and backgrounds for the phone remote; only sent when they change
+let catalogSig = '';
+function publishCatalog() {
+  const songsList = allSongs().map((s) => ({ id: s.id, t: s.title, a: s.artist || '', k: s.key || '' })).sort((a, b) => a.t.localeCompare(b.t));
+  const mediaList = [...mediaLib.items, ...builtInMedia()].filter((x) => x.type !== 'doc').map((x) => ({ id: x.id, name: x.name, type: x.type, folder: x.folder || '', url: x.type === 'image' || x.type === 'youtube' ? x.url : '' }));
+  const sig = songsList.length + ':' + mediaList.length + ':' + (lib.syncedAt || 0) + ':' + mediaList.map((x) => x.id).join(',').length;
+  if (sig === catalogSig) return; catalogSig = sig;
+  window.gh.remoteCatalog({ songs: songsList, media: mediaList, folders: ['Built-in', ...mediaLib.folders] });
 }
 function entryTitle(e) { return e.kind === 'song' ? (byId(e.id) || {}).title : e.kind === 'bible' ? e.ref : e.kind === 'doc' ? (docById(e.id) || {}).name : (slideById(e.id) || {}).title; }
 function nextSongPreview() {
@@ -437,6 +460,7 @@ function openSong(s) {
   drawTplPick(); drawArrBar();
   if (selIdx >= slides.length) selIdx = -1;
   drawCards(); drawSet(); drawNext();
+  publishRemote();   // phones see the newly opened item
 }
 // "Template" above a song: one click gives every slide of the song that look
 function drawTplPick() {
@@ -1382,7 +1406,7 @@ async function detectSounds() {
   drawMedia();
 }
 function setCue(x) {
-  cue = x;
+  cue = x; setTimeout(() => publishRemote(), 0);
   if (x && x.type === 'canva' && !(song && song.kind === 'canva' && song.media.id === x.id)) openCanva(x);
   $('cueBox').hidden = !x; $('nextBox').hidden = !!x;
   if (x) {
@@ -1951,7 +1975,7 @@ async function drawPhones(info) {
   $('phObsL').textContent = a ? a.url + '/broadcast' : '—'; $('phObsM').textContent = a ? a.url + '/projector' : '—';
   $('phErr').textContent = phones.error || (phones.addresses.length > 1 ? `This computer has ${phones.addresses.length} network connections; if a link doesn't open, try: ${phones.addresses.slice(1).map((x) => x.url.replace('http://', '')).join(', ')}` : '');
   $('phDevices').innerHTML = phones.devices.length ? phones.devices.map((d) => `<li><span class="on${d.online ? ' y' : ''}" title="${d.online ? 'Connected now' : 'Not connected'}"></span><span class="t"><b>${esc(d.name)}</b><small>${d.online ? 'Connected now' : 'Last seen ' + ago(d.lastSeen)}</small></span>
-    <select data-dev="${esc(d.id)}" aria-label="Role for ${esc(d.name)}">${[['remote', 'Remote'], ['leader', 'Worship leader'], ['speaker', 'Speaker'], ['stage', 'Stage view'], ['nursery', 'Messages']].map(([v, l]) => `<option value="${v}"${d.role === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+    <select data-dev="${esc(d.id)}" aria-label="Role for ${esc(d.name)}">${[['remote', 'Full control'], ['leader', 'Worship leader'], ['speaker', 'Speaker'], ['stage', 'Stage view'], ['nursery', 'Messages']].map(([v, l]) => `<option value="${v}"${d.role === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
     <button data-rmdev="${esc(d.id)}">Remove</button></li>`).join('') : '<li class="muted small">No phones yet. Scan the QR code with a phone on the church Wi-Fi.</li>';
   $('phFollow').checked = !!phones.followLeader;
   $('phFollowNote').textContent = phones.leaderReady ? 'When a Leader uses Lead mode in GH Song Book, the projector moves to the same song and part.' : 'Instant leader mode is not set up in GH Song Book yet (an Admin does it in GH Song Book Settings).';
@@ -1973,9 +1997,28 @@ window.gh.on('phones', (info) => { phones = { ...(phones || {}), ...info }; if (
 
 // commands from phones
 window.gh.on('remote-cmd', async ({ cmd, arg, from }) => {
+  const media = (id) => [...mediaLib.items, ...builtInMedia()].find((x) => x.id === id);
   if (cmd === 'next') next();
   else if (cmd === 'prev') prev();
+  else if (cmd === 'goto' && arg && typeof arg === 'object') {   // a slide of a given item (the open one, or the live one)
+    if (song && arg.key === song.id) goLive(+arg.i);
+    else if (liveSong && arg.key === liveSong.id) { openSong(liveSong); goLive(+arg.i); }
+    else { const e = setEntries().find((x) => x.key === arg.key); if (e) { await openEntry(e); goLive(+arg.i); } }
+  }
   else if (cmd === 'goto') { const it = liveSong || song; if (it && it !== song) openSong(it); goLive(+arg); }
+  else if (cmd === 'preview') { const e = setEntries().find((x) => x.key === arg); if (e) await openEntry(e); else { const s = byId(arg); if (s) openSong(s); } }
+  else if (cmd === 'nextSong') nextSong(1);
+  else if (cmd === 'prevSong') nextSong(-1);
+  else if (cmd === 'stop') stopPresenting();
+  else if (cmd === 'bible' && arg) { $('bibRef').value = String(arg).slice(0, 60); await findVerse(String(arg)); }
+  else if (cmd === 'addSong' && arg) { await addToService(String(arg)); }
+  else if (cmd === 'mediaLive') { const x = media(arg); if (x) goLiveMedia(x, x.type === 'video' ? (x.sound ? 'play' : 'loop') : 'play'); }
+  else if (cmd === 'mediaCue') { const x = media(arg); if (x) setCue(x); }
+  else if (cmd === 'cueGo') goLiveCue();
+  else if (cmd === 'mediaToggle') mediaCmd('toggle');
+  else if (cmd === 'mediaRestart') mediaCmd('restart');
+  else if (cmd === 'bg') { await setBackground(arg ? media(arg) : null); }
+  else if (cmd === 'screen' && arg && (arg.role === 'projector' || arg.role === 'stage')) setScreenOn(arg.role, !!arg.on);
   else if (cmd === 'open') { const e = setEntries().find((x) => x.key === arg); if (e) { await openEntry(e); goLive(0); } }
   else if (cmd === 'clear' || cmd === 'black' || cmd === 'logo') setMode(cmd);
   else if (cmd === 'message' && arg && arg.text) { showQuick({ text: String(arg.text).slice(0, 300), icon: arg.icon, kind: arg.kind, pos: 'bottom', secs: 60, obs: false }); toast(`Message from ${from.name}: ${String(arg.text).slice(0, 60)}`); }

@@ -63,6 +63,8 @@ class ShowServer {
   }
   show(role, payload) { this.last[role] = payload; this.push('show', payload, (c) => c.role === role); }
   setRemoteState(st) { this.remoteState = st; this.push('state', st, (c) => !!c.device); }
+  // songs, media and backgrounds for the phone remote (changes rarely, so sent apart from the state)
+  setCatalog(cat) { this.catalog = cat; this.push('catalog', cat, (c) => !!c.device && c.device.role === 'remote'); }
   drop(id) { for (const c of [...this.clients]) if (c.device && c.device.id === id) { try { c.res.end(); } catch (e) { /* closed */ } this.clients.delete(c); } }
   connected() { return [...this.clients].filter((c) => c.device).map((c) => c.device.id); }
 
@@ -114,6 +116,7 @@ class ShowServer {
       return this.stream(req, res, { device: dev, role: 'phone' }, () => {
         res.write(`event: hello\ndata: ${JSON.stringify({ role: dev.role, name: dev.name, accent: cfg.theme && cfg.theme.phones !== false ? cfg.theme.accent : '#ffb35c' })}\n\n`);
         if (this.remoteState) res.write(`event: state\ndata: ${JSON.stringify(this.webify(this.remoteState))}\n\n`);
+        if (this.catalog && dev.role === 'remote') res.write(`event: catalog\ndata: ${JSON.stringify(this.webify(this.catalog))}\n\n`);
         this.onCommand({ cmd: '_seen', device: dev });
       });
     }
@@ -121,7 +124,7 @@ class ShowServer {
       const b = await this.body(req);
       const dev = this.findDevice(b.token);
       if (!dev) return this.json(res, 401, { ok: false, error: 'signin' });
-      const allowed = { remote: null, leader: ['next', 'prev', 'goto', 'open', 'jump'], speaker: ['next', 'prev'], stage: [], nursery: ['message', 'clearMessage'] }[dev.role];
+      const allowed = { remote: null, leader: ['next', 'prev', 'goto', 'open', 'jump', 'preview', 'nextSong', 'prevSong'], speaker: ['next', 'prev'], stage: [], nursery: ['message', 'clearMessage'] }[dev.role];
       if (allowed && !allowed.includes(b.cmd)) return this.json(res, 403, { ok: false, error: 'This phone is not allowed to do that.' });
       this.onCommand({ cmd: String(b.cmd), arg: b.arg, device: dev });
       return this.json(res, 200, { ok: true });

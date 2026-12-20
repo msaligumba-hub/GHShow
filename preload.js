@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('gh', {
   invoke: (ch, data) => { if (!INVOKE.includes(ch)) throw new Error('blocked: ' + ch); return ipcRenderer.invoke(ch, data); },
   show: (payload) => ipcRenderer.send('show', payload),
   remoteState: (st) => ipcRenderer.send('remote-state', st),
+  remoteCatalog: (c) => ipcRenderer.send('remote-catalog', c),
   // the projector says where the live video is (for the pause button and seek bar)
   mediaTime: (t) => ipcRenderer.send('media-time', t),
   // file paths for drag-and-drop into the Media tab

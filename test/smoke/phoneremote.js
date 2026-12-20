@@ -1,0 +1,34 @@
+// Full phone remote: tabs, preview then show, next song, media, bible, background, stop/resume.
+const { BrowserWindow } = require('electron');
+const fs = require('fs');
+module.exports = async (ctx) => {
+  const h = require('./helpers')(ctx); await h.closeDialogs();
+  const info = await h.js("window.gh.invoke('phones-set', { phonesAllowNew: true })");
+  const base = 'http://127.0.0.1:' + info.port;
+  await h.js("document.querySelector('[data-tab=set]').click(); openSong(byId(setIds()[0])); goLive(1)"); await h.wait(600);
+  const ph = new BrowserWindow({ width: 390, height: 844, show: false });
+  const snap = async (n) => fs.writeFileSync(ctx.out + '/' + n + '.png', (await ph.webContents.capturePage()).toPNG());
+  const pj = (js) => ph.webContents.executeJavaScript(js);
+  await ph.loadURL(base + '/r'); await h.wait(700);
+  await pj(`document.getElementById('jName').value='Mark phone';document.getElementById('jPin').value='${info.pin}';document.getElementById('jGo').click()`); await h.wait(1800);
+  await snap('pr-live');
+  const op = () => h.js("JSON.stringify({open: song && song.title, live: liveSong && liveSong.title, idx: liveIdx, mode, stopped})");
+  await pj("document.querySelectorAll('.tile')[3].click()"); await h.wait(700); console.log('[pr] tap tile 3', await op());
+  await pj("document.querySelector('[data-t=set]').click()"); await h.wait(300); await snap('pr-set');
+  await pj("document.querySelectorAll('#setList li')[2].click()"); await h.wait(900); console.log('[pr] preview item 3', await op());
+  await snap('pr-preview');
+  await pj("document.getElementById('bNextSong').click()"); await h.wait(900); console.log('[pr] next song', await op());
+  await pj("document.querySelector('[data-t=songs]').click(); document.getElementById('sq').value='way'; document.getElementById('sq').oninput()"); await h.wait(300); await snap('pr-songs');
+  await pj("document.querySelector('[data-t=bible]').click(); document.getElementById('bRef').value='John 3:16-17'; document.getElementById('bGo').click()"); await h.wait(1800); console.log('[pr] bible', await op());
+  await pj("document.querySelector('[data-t=media]').click()"); await h.wait(400); await snap('pr-media');
+  await pj("document.querySelector('#mGrid [data-m]').click()"); await h.wait(900); console.log('[pr] media', await h.js("mode+' '+(liveMedia&&liveMedia.name)"));
+  await pj("document.querySelector('[data-t=more]').click()"); await h.wait(300);
+  await pj("document.querySelectorAll('#bgGrid [data-bg]')[3].click()"); await h.wait(700); console.log('[pr] bg', await h.js('JSON.stringify(cfg.background)'));
+  await snap('pr-more');
+  await pj("document.querySelector('[data-t=live]').click(); document.querySelector('[data-cmd=clear]').click()"); await h.wait(500);
+  await h.js("openSong(byId(setIds()[0])); goLive(2)"); await h.wait(500);
+  await pj("document.getElementById('bStop').click()"); await h.wait(600); console.log('[pr] stop', await op());
+  await snap('pr-stopped');
+  await pj("document.getElementById('bStop').click()"); await h.wait(600); console.log('[pr] resume', await op());
+  ph.destroy();
+};
