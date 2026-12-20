@@ -230,17 +230,21 @@ function publishRemote(projector, pm) {
     bg: (cfg.background && cfg.background.type !== 'none') ? (cfg.background.media || ('bi:' + (cfg.background.file || ''))) : '',
     screens: { projector: !(cfg.outputsOff || {}).projector, stage: !(cfg.outputsOff || {}).stage },
     serviceName: (currentService() || {}).name || '', serviceDate: (currentService() || {}).date || '',
+    note: remoteNote,
   });
   publishCatalog();
 }
 // songs, media and backgrounds for the phone remote; only sent when they change
-let catalogSig = '';
+let catalogSig = '', remoteNote = null;
+// a short message for the phone that sent a command (it shows as a pop-up there)
+function tellPhone(t) { remoteNote = { t: String(t).slice(0, 200), at: Date.now() }; publishRemote(); }
 function publishCatalog() {
+  if (!outline && !publishCatalog.loading) { publishCatalog.loading = true; window.gh.invoke('bible-outline').then((o) => { outline = o; catalogSig = ''; publishCatalog(); }).catch(() => {}); }
   const songsList = allSongs().map((s) => ({ id: s.id, t: s.title, a: s.artist || '', k: s.key || '' })).sort((a, b) => a.t.localeCompare(b.t));
   const mediaList = [...mediaLib.items, ...builtInMedia()].filter((x) => x.type !== 'doc').map((x) => ({ id: x.id, name: x.name, type: x.type, folder: x.folder || '', url: x.type === 'image' || x.type === 'youtube' ? x.url : '' }));
-  const sig = songsList.length + ':' + mediaList.length + ':' + (lib.syncedAt || 0) + ':' + mediaList.map((x) => x.id).join(',').length;
+  const sig = songsList.length + ':' + mediaList.length + ':' + (lib.syncedAt || 0) + ':' + mediaList.map((x) => x.id).join(',').length + ':' + (outline ? outline.length : 0);
   if (sig === catalogSig) return; catalogSig = sig;
-  window.gh.remoteCatalog({ songs: songsList, media: mediaList, folders: ['Built-in', ...mediaLib.folders] });
+  window.gh.remoteCatalog({ songs: songsList, media: mediaList, folders: ['Built-in', ...mediaLib.folders], books: (outline || []).map((b) => ({ en: b.en, tl: b.tl, ch: b.ch })) });
 }
 function entryTitle(e) { return e.kind === 'song' ? (byId(e.id) || {}).title : e.kind === 'bible' ? e.ref : e.kind === 'doc' ? (docById(e.id) || {}).name : (slideById(e.id) || {}).title; }
 function nextSongPreview() {
@@ -2010,7 +2014,17 @@ window.gh.on('remote-cmd', async ({ cmd, arg, from }) => {
   else if (cmd === 'nextSong') nextSong(1);
   else if (cmd === 'prevSong') nextSong(-1);
   else if (cmd === 'stop') stopPresenting();
-  else if (cmd === 'bible' && arg) { $('bibRef').value = String(arg).slice(0, 60); await findVerse(String(arg)); }
+  else if (cmd === 'bible' && arg) { $('bibRef').value = String(arg).slice(0, 60); await findVerse(String(arg)); if (!(song && song.kind === 'bible')) tellPhone($('bibMsg').textContent || 'That verse was not found.'); }
+  else if (cmd === 'canvaAdd' && arg && arg.link) {
+    try {
+      const r = await window.gh.invoke('canva-add', { link: String(arg.link).slice(0, 600) });
+      mediaLib = r; const x = r.added[0]; drawMedia();
+      if (!inQueue(x.id)) await saveQueue([...queueIds(), x.id]);
+      catalogSig = ''; publishCatalog();
+      if (arg.show) { goLiveMedia(x, 'play'); tellPhone(`Showing "${x.name}". Next and Back turn the pages.`); }
+      else tellPhone(`Added "${x.name}" to Media and today's queue.${r.wasEdit ? ' In Canva, set Share → Access to "Anyone with the link".' : ''}`);
+    } catch (e) { tellPhone(errText(e)); }
+  }
   else if (cmd === 'addSong' && arg) { await addToService(String(arg)); }
   else if (cmd === 'mediaLive') { const x = media(arg); if (x) goLiveMedia(x, x.type === 'video' ? (x.sound ? 'play' : 'loop') : 'play'); }
   else if (cmd === 'mediaCue') { const x = media(arg); if (x) setCue(x); }

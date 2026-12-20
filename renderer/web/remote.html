@@ -81,6 +81,14 @@
   .types button.on{border-color:var(--accent);background:#2a1d10}
   .sw{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
   .sw button{min-width:78px}
+  .liverow{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-bottom:8px}
+  .liverow button{min-height:42px;font-size:13px;font-weight:700}
+  .liverow .liveon{background:#3a1a0c;border-color:var(--live);color:#ffb37a}
+  .liverow .liveoff{background:#1c2028;border-color:var(--line);color:var(--mute)}
+  .liverow button.off{color:var(--mute);border-style:dashed}
+  .bks{display:grid;grid-template-columns:1fr 1fr;gap:6px}.bks button{min-height:38px;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nums{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.nums button{min-height:42px;padding:0;font-weight:700}
+  .sec{font-size:11px;letter-spacing:.06em;color:var(--mute);margin:10px 0 4px;font-weight:700}
   .chord{font-family:Consolas,monospace;white-space:pre;font-size:13px;overflow-x:auto}
   .chord .c{color:#ffcf6b;font-weight:700}.chord .w{color:#fff;margin-bottom:4px}
   .part{padding:10px 12px;border-radius:12px;background:var(--card);margin-top:8px;border:2px solid transparent;text-align:left;width:100%;display:block}
@@ -110,6 +118,7 @@
   <main>
     <!-- LIVE -->
     <div id="t-live">
+      <div class="liverow"><button id="liveBtn" class="liveon">● LIVE</button><button id="qScrP">Projector</button><button id="qScrS">Stage</button></div>
       <div class="pv" id="pv"><span class="st" id="pvSt">—</span><div class="t" id="pvText">Nothing on the screen</div></div>
       <div class="small muted" id="liveWhat" style="margin-top:4px"></div>
       <div id="mediaCtl" class="row" hidden><button id="mToggle">⏯ Pause / play</button><button id="mRestart">↺ Restart</button><button id="mClear">✕ Clear</button></div>
@@ -134,11 +143,23 @@
     <div id="t-bible" hidden>
       <h2>Bible</h2>
       <div class="row"><input type="text" id="bRef" placeholder="John 3:16-18  ·  Awit 23" autocomplete="off" enterkeyhint="go"><button class="primary" id="bGo" style="flex:0 0 90px">Find</button></div>
-      <p class="muted small">Opens the verses on GH Show in the versions picked there. Then tap a verse on the Live tab to show it.</p>
       <div class="chips" id="bRecent"></div>
+      <div id="bRes" hidden>
+        <h2 id="bResTitle"></h2>
+        <div class="small muted">Tap a verse to show it on the screen.</div>
+        <div class="tiles" id="bTiles"></div>
+      </div>
+      <h2 style="margin-top:16px"><button id="bBack" hidden style="min-height:32px;padding:0 10px">‹</button><span id="bBrowseTitle">Books</span></h2>
+      <div id="bBrowse"></div>
     </div>
     <!-- MEDIA -->
     <div id="t-media" hidden>
+      <div class="card" style="margin-top:0">
+        <b>Canva design</b>
+        <div class="row"><input type="text" id="cvLink" placeholder="Paste the Canva link" autocomplete="off" enterkeyhint="go"></div>
+        <div class="row"><button class="primary" id="cvShow">▶ Add and show</button><button id="cvAdd">+ Add to Media</button></div>
+        <p class="muted small" style="margin:6px 0 0">In Canva: Share → Copy link, with access set to "Anyone with the link". GH Show needs internet for it.</p>
+      </div>
       <h2>Media <small class="muted">tap: show now · hold: put in Next</small></h2>
       <div class="chips" id="mFolders"></div>
       <div class="grid3" id="mGrid"></div>

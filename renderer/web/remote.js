@@ -52,7 +52,7 @@ function connect() {
     show('app'); draw();
   });
   es.addEventListener('state', (e) => { st = JSON.parse(e.data); draw(); });
-  es.addEventListener('catalog', (e) => { cat = JSON.parse(e.data); drawSongs(); drawMedia(); drawBgs(); });
+  es.addEventListener('catalog', (e) => { cat = JSON.parse(e.data); drawSongs(); drawMedia(); drawBgs(); drawBrowse(); });
 }
 
 function setTab(t) {
@@ -86,11 +86,25 @@ function draw() {
     const li = st.openLiveIdx;
     let nx = li >= 0 ? li + 1 : o.slides.findIndex((x) => !x.skip);
     while (nx >= 0 && nx < o.slides.length && o.slides[nx].skip) nx++;
-    $('tiles').innerHTML = o.slides.map((x, i) => `<button class="tile${i === li ? ' live' : i === nx && !st.stopped ? ' next' : ''}${x.skip ? ' skip' : ''}" data-i="${i}"><b><i style="background:${x.color}"></i>${esc(x.label)}${i === li ? '<em>LIVE</em>' : i === nx && !st.stopped ? '<em>NEXT</em>' : ''}</b><span>${esc(x.text)}</span></button>`).join('') || '<p class="muted small">No slides.</p>';
+    $('tiles').innerHTML = tilesHtml(o, li) || '<p class="muted small">No slides.</p>';
   }
   // worship leader: words and chords of the open song
   $('leaderBox').hidden = !leader;
   if (leader && st.item) $('leaderBox').innerHTML = st.item.slides.map((s, i) => `<button class="part${i === st.liveIdx ? ' cur' : ''}" data-goto="${i}"><b>${esc(s.label.toUpperCase())}</b><div class="chord">${(s.rows || []).map((r) => (r.c ? `<div class="c">${esc(r.c)}</div>` : '') + `<div class="w">${esc(r.w)}</div>`).join('')}</div></button>`).join('');
+  // Bible results stay on the Bible tab
+  const isBib = o && o.kind === 'bible';
+  $('bRes').hidden = !isBib;
+  if (isBib) { $('bResTitle').textContent = o.title; $('bTiles').innerHTML = tilesHtml(o, st.openLiveIdx); }
+  // live on/off and the screens
+  const live = !st.stopped;
+  $('liveBtn').textContent = live ? '● LIVE · tap to stop' : '▶ Off · tap to resume';
+  $('liveBtn').className = live ? 'liveon' : 'liveoff';
+  if (st.screens) { $('qScrP').textContent = 'Projector ' + (st.screens.projector ? 'on' : 'off'); $('qScrP').classList.toggle('off', !st.screens.projector); $('qScrS').textContent = 'Stage ' + (st.screens.stage ? 'on' : 'off'); $('qScrS').classList.toggle('off', !st.screens.stage); }
+  $('liveBtn').parentElement.hidden = role !== 'remote';
+  // a message from GH Show for this phone
+  // (a message that was already there when the phone connected is not shown)
+  if (draw.noteAt === undefined) draw.noteAt = st.note ? st.note.at : 0;
+  else if (st.note && st.note.at > draw.noteAt) { note(st.note.t); draw.noteAt = st.note.at; }
   // control bar
   document.querySelectorAll('[data-cmd]').forEach((b) => b.classList.toggle('on', b.dataset.cmd === m && !st.stopped));
   $('bStop').textContent = st.stopped ? '▶ Resume' : 'Stop'; $('bStop').classList.toggle('on', !!st.stopped);
@@ -103,6 +117,29 @@ function draw() {
   drawMedia(); drawBgs();
 }
 
+function tilesHtml(o, li) {
+  let nx = li >= 0 ? li + 1 : o.slides.findIndex((x) => !x.skip);
+  while (nx >= 0 && nx < o.slides.length && o.slides[nx].skip) nx++;
+  return o.slides.map((x, i) => `<button class="tile${i === li ? ' live' : i === nx && !st.stopped ? ' next' : ''}${x.skip ? ' skip' : ''}" data-i="${i}"><b><i style="background:${x.color}"></i>${esc(x.label)}${i === li ? '<em>LIVE</em>' : i === nx && !st.stopped ? '<em>NEXT</em>' : ''}</b><span>${esc(x.text)}</span></button>`).join('');
+}
+// Bible: books → chapters → verses
+let bb = { book: -1, ch: 0 };
+function drawBrowse() {
+  const books = cat.books || [];
+  $('bBack').hidden = bb.book < 0;
+  if (!books.length) { $('bBrowse').innerHTML = '<p class="muted small">Loading the books…</p>'; return; }
+  if (bb.book < 0) {
+    $('bBrowseTitle').textContent = 'Books';
+    const list = (a, b) => books.slice(a, b).map((x, i) => `<button data-bk="${a + i}">${esc(x.en)}</button>`).join('');
+    $('bBrowse').innerHTML = `<div class="sec">OLD TESTAMENT</div><div class="bks">${list(0, 39)}</div><div class="sec">NEW TESTAMENT</div><div class="bks">${list(39, 66)}</div>`;
+  } else if (!bb.ch) {
+    const b = books[bb.book]; $('bBrowseTitle').textContent = b.en;
+    $('bBrowse').innerHTML = `<div class="nums">${b.ch.map((n, i) => `<button data-ch="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+  } else {
+    const b = books[bb.book], n = b.ch[bb.ch - 1] || 0; $('bBrowseTitle').textContent = `${b.en} ${bb.ch}`;
+    $('bBrowse').innerHTML = `<button data-whole style="width:100%;margin-bottom:6px">Whole chapter</button><div class="nums">${Array.from({ length: n }, (_, i) => `<button data-vs="${i + 1}">${i + 1}</button>`).join('')}</div>`;
+  }
+}
 function drawSongs() {
   const q = $('sq').value.trim().toLowerCase();
   const inSet = new Set((st && st.set || []).map((x) => x.key));
@@ -128,6 +165,10 @@ document.addEventListener('click', (e) => {
   let b;
   if ((b = t('[data-t]'))) return setTab(b.dataset.t);
   if ((b = t('.tile[data-i]'))) return cmd('goto', { key: st.open.key, i: +b.dataset.i });
+  if ((b = t('[data-bk]'))) { bb = { book: +b.dataset.bk, ch: (cat.books[+b.dataset.bk].ch.length === 1 ? 1 : 0) }; return drawBrowse(); }
+  if ((b = t('[data-ch]'))) { bb.ch = +b.dataset.ch; return drawBrowse(); }
+  if ((b = t('[data-vs]'))) return findBible(`${cat.books[bb.book].en} ${bb.ch}:${b.dataset.vs}`, true);
+  if ((b = t('[data-whole]'))) return findBible(`${cat.books[bb.book].en} ${bb.ch}`, true);
   if ((b = t('[data-goto]'))) return cmd('goto', +b.dataset.goto);
   if ((b = t('[data-showfirst]'))) { e.stopPropagation(); cmd('goto', { key: b.dataset.showfirst, i: 0 }); return setTab('live'); }
   if ((b = t('[data-open]'))) { cmd('preview', b.dataset.open); return setTab('live'); }
@@ -159,14 +200,24 @@ $('scrS').onclick = () => cmd('screen', { role: 'stage', on: !(st && st.screens 
 // Bible
 const recent = JSON.parse(localStorage.getItem('ghshow.bible') || '[]');
 function drawRecent() { $('bRecent').innerHTML = recent.map((r) => `<button data-ref="${esc(r)}">${esc(r)}</button>`).join(''); }
-function findBible(ref) {
+function findBible(ref, browsing) {
   ref = String(ref || '').trim(); if (!ref) return;
-  cmd('bible', ref); setTab('live');
+  cmd('bible', ref); if (!browsing) $('bRef').value = ref;
+  note('Looking up ' + ref + '…'); window.scrollTo({ top: 0, behavior: 'smooth' });
   const i = recent.indexOf(ref); if (i >= 0) recent.splice(i, 1); recent.unshift(ref); recent.splice(8);
   localStorage.setItem('ghshow.bible', JSON.stringify(recent)); drawRecent();
 }
 $('bGo').onclick = () => findBible($('bRef').value);
 $('bRef').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findBible($('bRef').value); } });
+$('bBack').onclick = () => { if (bb.ch && cat.books[bb.book].ch.length > 1) bb.ch = 0; else bb = { book: -1, ch: 0 }; drawBrowse(); };
+// live on/off: Stop presenting / Resume, and the screens
+$('liveBtn').onclick = () => cmd('stop');
+$('qScrP').onclick = () => cmd('screen', { role: 'projector', on: !(st && st.screens && st.screens.projector) });
+$('qScrS').onclick = () => cmd('screen', { role: 'stage', on: !(st && st.screens && st.screens.stage) });
+// Canva
+function canva(show) { const link = $('cvLink').value.trim(); if (!link) { $('cvLink').focus(); return; } cmd('canvaAdd', { link, show }); $('cvLink').value = ''; note(show ? 'Adding the design…' : 'Adding to Media…'); }
+$('cvShow').onclick = () => canva(true);
+$('cvAdd').onclick = () => canva(false);
 $('bRecent').onclick = (e) => { const b = e.target.closest('[data-ref]'); if (b) findBible(b.dataset.ref); };
 drawRecent();
 
