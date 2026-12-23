@@ -15,6 +15,7 @@ const fsExport = require('./src/freeshow-export');
 const AdmZip = require('adm-zip');
 const bible = require('./src/bible');
 const { setupVoice } = require('./src/voice');
+const voiceLink = require('./src/voicelink');
 const bibleImport = require('./src/bibleimport');
 const crypto = require('crypto');
 const { Media } = require('./src/media');
@@ -55,6 +56,8 @@ const DEFAULT_CONFIG = {
   bibleSecond: 'ADB',
   voiceBible: 'NASB1995',   // the version a spoken reference opens in
   voiceMic: '',             // microphone for the voice command ('' = the computer's default)
+  voiceSendTo: '',          // voice laptop: the church computer that shows the verses ('' = show them here)
+  voiceSendToken: '',
   // how words look on the projector (Settings → Text style)
   textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
   bibleStyle: { tpl: 'Scripture', size: 'S', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
@@ -233,7 +236,7 @@ function readSession() { return sessionCache; }
 
 /* ---------------- IPC ---------------- */
 
-function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; delete c.token; delete c.apiBibleKey; delete c.deviceId; c.devices = (config.devices || []).map(({ token, ...d }) => d); return c; }
+function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; delete c.token; delete c.voiceSendToken; delete c.apiBibleKey; delete c.deviceId; c.devices = (config.devices || []).map(({ token, ...d }) => d); return c; }
 
 ipcMain.handle('init', () => {
   const prev = store.read('session.json', null);
@@ -375,7 +378,7 @@ ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
   fs.writeFileSync(path.join(store.backupDir, `before-restore-${stamp}.json`), JSON.stringify(now));
   library = { ...snap.library };
   if (snap.extras && snap.extras.images) media.restoreImages(snap.extras.images);
-  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, outputsOff: config.outputsOff, phonePin: config.phonePin, devices: config.devices, deviceId: config.deviceId, firebase: config.firebase, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, lastBackup: config.lastBackup };
+  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, outputsOff: config.outputsOff, phonePin: config.phonePin, devices: config.devices, deviceId: config.deviceId, firebase: config.firebase, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, voiceSendTo: config.voiceSendTo, voiceSendToken: config.voiceSendToken, lastBackup: config.lastBackup };
   config = { ...DEFAULT_CONFIG, ...snap.config, ...keep };
   sizeBibleStyle();
   store.write('library.json', library); saveConfig();
@@ -518,6 +521,13 @@ function voiceEngine() {
 const fromOperator = (e) => !!operator && !operator.isDestroyed() && e.sender === operator.webContents;
 ipcMain.handle('voice-start', (e) => fromOperator(e) && voiceEngine().start());
 ipcMain.handle('voice-stop', () => { if (voice) voice.stop(); return true; });
+ipcMain.handle('voice-link', async (e, { to, pin } = {}) => {
+  if (!fromOperator(e)) return publicConfig();
+  if (to) { const l = await voiceLink.pair(to, pin); config.voiceSendTo = l.url; config.voiceSendToken = l.token; }
+  else { config.voiceSendTo = ''; config.voiceSendToken = ''; }
+  saveConfig(); return publicConfig();
+});
+ipcMain.handle('voice-send', (e, { ref, verse }) => fromOperator(e) && voiceLink.send(config.voiceSendTo, config.voiceSendToken, ref, verse));
 ipcMain.on('voice-audio', (e, samples) => { if (voice && fromOperator(e)) voice.audio(samples); });
 
 /* ---------------- Bibles ---------------- */

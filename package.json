@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/songs.test.js && node test/spoken.test.js",
+    "test": "node test/songs.test.js && node test/spoken.test.js && node test/voicelink.test.js",
     "dist": "electron-builder --win nsis --publish never",
     "speech": "node scripts/get_speech.js"
   },

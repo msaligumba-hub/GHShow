@@ -60,18 +60,44 @@ window.gh.on('voice', async (m) => {
   // the same words again within a moment (an echo, or the reader repeating it) don't start the passage over
   if (m.ref === voiceLast.ref && Date.now() - voiceLast.at < 20000) return;
   voiceLast = { ref: m.ref, at: Date.now() };
+  if (!cfg.voiceSendTo) { await voicePut(m.ref, m.verse); return; }
+  // voice laptop: the church computer shows it
   try {
-    const item = await bibleItem(m.ref, cfg.voiceBible || 'NASB1995', '');
-    if (!voiceOn) return;
+    await window.gh.invoke('voice-send', { ref: m.ref, verse: m.verse });
+    voiceDraw(`Sent ${m.ref} to the church computer`);
+  } catch (e) { voiceLast = { ref: '', at: 0 }; voiceDraw(`Couldn't send ${m.ref}`, 'bad'); toast(errText(e), 6000); }
+});
+
+// open a heard reference on this computer and, when it is safe to, put it on the screen
+// (also used by operator.js when the voice laptop sends one)
+async function voicePut(ref, verse) {
+  const chip = (text, cls) => { if (voiceOn) voiceDraw(text, cls); };
+  try {
+    const item = await bibleItem(ref, cfg.voiceBible || 'NASB1995', '');
     openSong(item);
     $('bibRef').value = item.entry.ref;
     const busy = stopped || loop || mode === 'media';
-    if (m.verse && !busy) { goLive(0); voiceDraw(`Showing ${item.title}`); }
-    else { voiceDraw(`Opened ${item.title}, not shown`, 'warn'); toast(m.verse ? `${item.title} is ready. Click a verse to show it.` : `${item.title} is open. Click a verse to show it.`, 5000); }
-  } catch (e) { voiceLast = { ref: '', at: 0 }; voiceDraw(`Couldn't open ${m.ref}`, 'bad'); toast(errText(e), 5000); }
-});
+    if (verse && !busy) { goLive(0); chip(`Showing ${item.title}`); }
+    else { chip(`Opened ${item.title}, not shown`, 'warn'); toast(verse ? `${item.title} is ready. Click a verse to show it.` : `${item.title} is open. Click a verse to show it.`, 5000); }
+  } catch (e) { voiceLast = { ref: '', at: 0 }; chip(`Couldn't open ${ref}`, 'bad'); toast(errText(e), 5000); }
+}
+
+function drawVoiceLink() {
+  const to = cfg.voiceSendTo || '';
+  $('voiceSendForm').hidden = !!to;
+  $('voiceSendOff').hidden = !to;
+  $('voiceSendMsg').textContent = to ? `Verses heard here are sent to ${to.replace('http://', '')} and are not shown on this computer.` : '';
+}
+$('voiceConnect').onclick = async () => {
+  if (!$('voiceTo').value.trim()) { $('voiceSendMsg').textContent = 'Type the church computer\'s address first.'; return; }
+  $('voiceSendMsg').textContent = 'Connecting…';
+  try { cfg = await window.gh.invoke('voice-link', { to: $('voiceTo').value, pin: $('voicePin').value }); $('voicePin').value = ''; drawVoiceLink(); }
+  catch (e) { $('voiceSendMsg').textContent = errText(e); }
+};
+$('voiceSendOff').onclick = async () => { cfg = await window.gh.invoke('voice-link', {}); drawVoiceLink(); };
 
 async function drawVoiceSettings() {
+  drawVoiceLink();
   const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
   const mic = cfg.voiceMic || '';

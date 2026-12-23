@@ -80,6 +80,9 @@ Press **🎤 Voice** at the top of the window. When the speaker says a Bible ref
 
 - ⚙ **Settings → Voice command**: choose the microphone (a feed of the speaker's mic from the mixer works best) and the Bible version.
 - **Tagalog is not reliable yet.** Tagalog book names are often understood, but Tagalog and Spanish numbers (*"tatlumpu at tatlo"*, *"disiseis"*) are usually misheard.
+- **No microphone on the church computer?** Install GH Show on a laptop that has one (both on the same network). On the laptop, ⚙ **Settings → Voice command → Send to another GH Show**:
+  type the church computer's address and PIN (on the church computer: **📡 OBS and phones → Connect OBS and phones**, with *Let new phones connect* on). Press **🎤 Voice** on the laptop;
+  the church computer shows the verses in its own voice Bible version. If the church computer's address changes, connect again. The Bible version is chosen on the church computer.
 - It only listens while the button is on, and it is off each time GH Show starts. It works offline; no sound is saved or sent anywhere.
 - A chapter on its own ("Genesis chapter 1") is opened but not shown. While **Stop presenting**, a video, or the countdown is up, the verse is opened and not shown.
 - **Practice** mode lets you try it without changing the screens. **Clear text** (Esc) removes a verse that shouldn't be there.

@@ -230,6 +230,11 @@
     <p class="muted">Press <b>🎤 Voice</b> at the top. When someone says a Bible reference with its chapter and verse ("John chapter 3 verse 16"), the verse goes on the screen. Say the reference in English: Tagalog numbers are often misheard. It works offline, and no sound is saved or sent anywhere.</p>
     <label class="field">Microphone<select id="voiceMic"></select></label>
     <label class="field">Bible version<select id="voiceBible"></select></label>
+    <h4>Send to another GH Show</h4>
+    <p class="muted small">On a laptop with a microphone, when the church computer has none: type the church computer's address and PIN (there, open <b>📡 OBS and phones → Connect OBS and phones</b>). Both must be on the same network.</p>
+    <div id="voiceSendForm" class="msgrow"><input id="voiceTo" placeholder="192.168.1.20:5050" aria-label="Church computer address"><input id="voicePin" placeholder="PIN" maxlength="4" inputmode="numeric" aria-label="PIN"><button id="voiceConnect">Connect</button></div>
+    <p id="voiceSendMsg" class="small" aria-live="polite"></p>
+    <div class="btnrow"><button id="voiceSendOff" hidden>Stop sending, show verses here</button></div>
   </section>
   <section>
     <h3>Bibles</h3>

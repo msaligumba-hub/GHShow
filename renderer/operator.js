@@ -2015,6 +2015,7 @@ window.gh.on('remote-cmd', async ({ cmd, arg, from }) => {
   else if (cmd === 'prevSong') nextSong(-1);
   else if (cmd === 'stop') stopPresenting();
   else if (cmd === 'bible' && arg) { $('bibRef').value = String(arg).slice(0, 60); await findVerse(String(arg)); if (!(song && song.kind === 'bible')) tellPhone($('bibMsg').textContent || 'That verse was not found.'); }
+  else if (cmd === 'voiceShow' && arg && arg.ref) await voicePut(String(arg.ref).slice(0, 60), !!arg.verse);   // heard by the voice laptop
   else if (cmd === 'bibleShow' && arg && arg.ref) {   // phone Bible list: load the chapter, show the verse tapped (Next goes on to the next verse)
     const vnum = (sl) => +((sl.label.match(/(\d+)(?:-\d+)?(?:\s*\(\d+\/\d+\))?$/) || [])[1] || 0);
     if (!(song && song.kind === 'bible' && song.entry && song.entry.ref === String(arg.ref))) { await findVerse(String(arg.ref)); }
