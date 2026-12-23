@@ -173,7 +173,8 @@ function showProjector(p) {
   showMedia(p.mode === 'media' ? p.media : null);
   // Bible verses and announcement slides have their own layouts
   const isBible = p.mode === 'lyrics' && p.bible, isSlide = p.mode === 'lyrics' && p.slide;
-  showBible(isBible ? p.bible : null, p);
+  showBible($('bib'), isBible ? p.bible : null, p);
+  showOver(p.over || null, p.transition);
   showSlide(isSlide ? p.slide : null, p);
   showDoc(p.mode === 'lyrics' && p.doc ? p.doc : null, p.transition === 'Cut');
   const cd = $('cd');
@@ -196,7 +197,14 @@ function showProjector(p) {
   if (qm) { m.textContent = `${qm.icon || ''}  ${qm.text}`.trim(); m.classList.toggle('top', qm.pos === 'top'); m.hidden = false; } else m.hidden = true;
 }
 
-let bibKey = '', sldKey = '', docKey = '';
+let sldKey = '', docKey = '';
+// a verse heard by the voice command, over a Canva design or a file page that stays loaded underneath
+function showOver(o, transition) {
+  const el = $('over');
+  el.classList.toggle('on', !!o);
+  if (o) el.style.backgroundImage = o.bg && o.bg.type === 'image' ? `url("${o.bg.url}")` : '';
+  showBible($('ovBib'), o ? o.bible : null, { ...(o || {}), transition });
+}
 // a page of a PowerPoint, PDF or Word file, full screen on black
 function showDoc(d, cut) {
   const el = $('doc');
@@ -212,15 +220,15 @@ function showDoc(d, cut) {
   img.src = d.url;
   el.appendChild(img); el.classList.add('on');
 }
-function showBible(b, p) {
-  const el = $('bib');
+function showBible(el, b, p) {
+  const part = (name) => el.querySelector('.' + name);
   const key = b ? JSON.stringify(b) + p.textSize + JSON.stringify(p.style || null) : '';
-  if (key === bibKey) return;
-  bibKey = key;
+  if (key === (el.dataset.key || '')) return;
+  el.dataset.key = key;
   if (!b) { el.classList.remove('on'); return; }
   const swap = () => {
-    $('bRef').textContent = b.b && b.refB && b.refB !== b.ref ? `${b.ref} · ${b.refB}` : b.ref;
-    const cols = $('bCols');
+    part('bref').textContent = b.b && b.refB && b.refB !== b.ref ? `${b.ref} · ${b.refB}` : b.ref;
+    const cols = part('bcols');
     cols.className = 'bcols' + (b.b ? ' two' : '');
     const st = p.style || {};
     cols.style.fontFamily = st.font ? `"${st.font}", Georgia, serif` : '';
@@ -238,14 +246,14 @@ function showBible(b, p) {
     }
     const align = (st.align || (st.pos === 'Left' ? 'Left' : '')).toLowerCase();
     cols.style.textAlign = align;
-    $('bRef').style.textAlign = align;
+    part('bref').style.textAlign = align;
     cols.replaceChildren(...[b.a, b.b].filter(Boolean).map((x) => {
       const c = document.createElement('div'); c.className = 'bcol';
       const v = document.createElement('div'); v.className = 'bv'; v.textContent = x.abbr;
       const t = document.createElement('div'); t.className = 'bt'; t.textContent = x.text;
       c.append(v, t); return c;
     }));
-    $('bCopy').textContent = '';   // credits are listed in ⚙ Settings → Bibles, not on the slide (Mark, Dec 14 2026)
+    part('bcopy').textContent = '';   // credits are listed in ⚙ Settings → Bibles, not on the slide (Mark, Dec 14 2026)
     // largest size that fits: the chosen size, made smaller only when the verse is too long
     const base = p.style ? (st.px ? st.px / 10.8 : (STYLE_SIZE[st.size] || 7.5) * (st.scale || 1)) : ({ Small: 4.4, Medium: 5.2, Large: 6, 'Extra large': 7 }[p.textSize] || 6);
     let size = b.b ? base * 0.8 : base;

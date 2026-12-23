@@ -55,6 +55,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;cursor
 .sld{align-items:center;justify-content:center;text-align:center;gap:2.4vh}
 .sh{font-weight:800;line-height:1.1;text-wrap:balance}
 .sd{display:flex;flex-direction:column;gap:.6vh;color:#e4e8f0;font-weight:500}
+/* a heard verse over a presentation */
+.over{position:absolute;inset:0;background:#000 center/cover;opacity:0;pointer-events:none;transition:opacity .4s ease;z-index:8}
+.over.on{opacity:1}
 /* countdown */
 .cd{position:absolute;right:3vw;bottom:4vh;display:flex;align-items:center;gap:1.4vw;padding:1.4vh 1.6vw;border-radius:1.6vh;background:rgba(0,0,0,.5);z-index:15}
 .cd span{font-size:1.9vh;color:#c7d2e8;text-align:right;line-height:1.2}.cd b{font-size:6vh;font-variant-numeric:tabular-nums}

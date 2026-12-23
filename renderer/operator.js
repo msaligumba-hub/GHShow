@@ -164,6 +164,28 @@ function bgObj(sl) {
   return f ? { type: f.type, url: f.url } : null;
 }
 
+/* ---------------- a heard verse over a presentation ---------------- */
+
+// A verse from the voice command sits on top of a live Canva design or PowerPoint, PDF or Word file.
+// What is underneath stays where it was; Esc (or Next after the last verse) takes the verse away.
+let over = null;   // { item, i, under }
+function underKey() {
+  if (stopped || loop) return null;
+  if (mode === 'media') return liveMedia && liveMedia.type === 'canva' ? 'c:' + liveMedia.seq : null;
+  return (mode === 'lyrics' || mode === 'clear') && liveSong && liveSong.kind === 'doc' && liveSlides[liveIdx] ? 'd:' + liveSong.id : null;
+}
+function reportVerse(sl) {
+  if (sl && sl.bible && !practice) [sl.bible.a, sl.bible.b].forEach((x) => { if (x && x.fums) window.gh.invoke('bible-shown', { fums: x.fums }); });
+}
+function showOver(item) { over = { item, i: 0, under: underKey() }; send(); reportVerse(item.slides[0]); }
+function endOver() { if (!over) return false; over = null; send(); return true; }
+function stepOver(d) {
+  const i = over.i + d;
+  if (i >= over.item.slides.length) { endOver(); return; }
+  if (i < 0) return;
+  over.i = i; send(); reportVerse(over.item.slides[i]);
+}
+
 /* ---------------- sending to the screens ---------------- */
 
 function send() {
@@ -182,7 +204,14 @@ function send() {
   };
   // a background video keeps its own pause and jumps (see vTarget)
   projector.bgCtl = bgCtl && projector.bg && projector.bg.type === 'video' && bgCtl.key === 'bg:' + projector.bg.url ? { state: bgCtl.state, seek: bgCtl.seek || null, nudge: bgCtl.nudge || 0 } : null;
-  drawPreview($('pvLive'), projector);
+  // anything else going live, or what was underneath going away, takes the verse with it
+  if (over && over.under !== underKey()) over = null;
+  const vs = over && over.item.slides[over.i];
+  if (vs) {
+    projector.over = { bible: vs.bible, style: styleFor(vs), bg: bgObj(vs), textSize: cfg.textSize };
+    Object.assign(stage, { mode: 'lyrics', part: vs.label, rows: vs.rows || [], doc: null, media: '' });
+  }
+  drawPreview($('pvLive'), vs ? { ...projector, mode: 'lyrics', bible: vs.bible, doc: null, media: null } : projector);
   followPreview();
   $('btnStop').classList.toggle('on', stopped);
   $('btnStop').textContent = stopped ? '▶ Resume' : '■ Stop presenting';
@@ -198,6 +227,7 @@ function send() {
   const obs = cfg.obsStyle || {};
   const obsOn = !!sl && !sl.doc && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
   const broadcast = { on: obsOn, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, message: qmsg && qmsg.obs ? qmsg : null, style: obs };
+  if (vs) Object.assign(broadcast, { on: true, lines: vs.lines || [], bible: vs.bible, slide: null });
   drawObsMini(broadcast);
   if (!practice) window.gh.show({ projector, stage, broadcast, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
@@ -321,6 +351,7 @@ function goLive(i, fromSong) {
   const changed = src !== liveSong || mode === 'media';
   if (src !== liveSong) { liveSong = src; liveSlides = fromSong ? songSlides(src) : slides; }
   if (i < 0 || i >= liveSlides.length) return;
+  over = null;
   liveIdx = i;
   if (loop) endLoop(true);
   if (mode === 'media') { mode = 'lyrics'; liveMedia = null; drawMedia(); }
@@ -331,6 +362,7 @@ function goLive(i, fromSong) {
   if (b && !practice) [b.a, b.b].forEach((x) => { if (x && x.fums) window.gh.invoke('bible-shown', { fums: x.fums }); });
 }
 function next() {
+  if (over) { stepOver(1); return; }
   if (stopped) { toast('Presenting is stopped. Click a part, or a song part key, to start again.'); return; }
   if (mode === 'media' && liveMedia && liveMedia.type === 'canva') { canvaStep(1); return; }
   if (mode === 'media') { toast('A picture or video is live. Press Esc to clear it, or click a part.'); return; }
@@ -346,6 +378,7 @@ function next() {
 }
 function prev() {
   if (stopped) return;
+  if (over) { stepOver(-1); return; }
   if (mode === 'media' && liveMedia && liveMedia.type === 'canva') { canvaStep(-1); return; }
   if (!liveSong) { if (song) goLive(0); return; }
   const pi = nextIdx(liveIdx, -1);
@@ -434,6 +467,7 @@ function resumePresenting() {
   toast(r ? 'Resumed.' : 'Nothing to resume. Click a part to start.');
 }
 function setMode(m) {
+  if (m === 'clear' && endOver()) return;   // Esc: back to the presentation
   if (m === 'black') { if (mode === 'black') mode = beforeBlack; else { beforeBlack = mode; mode = 'black'; } }
   else if (m === 'logo') { if (mode === 'logo') mode = beforeLogo; else { beforeLogo = mode === 'black' ? 'lyrics' : mode; mode = 'logo'; } }
   else if (m === 'clear') { if (mode === 'media') { liveMedia = null; mode = 'clear'; drawMedia(); } else mode = mode === 'clear' ? 'lyrics' : 'clear'; }
@@ -1478,6 +1512,7 @@ async function canvaGo(i) {
     await new Promise((r) => setTimeout(r, 5000));
     if (!canvaLive(x)) return;
   }
+  endOver();
   const d = i - canvaPos; if (!d) return;
   canvaPos = i; drawCards(); canvaPv();
   try { const r = await window.gh.invoke('canva-step', { dir: d > 0 ? 1 : -1, times: Math.abs(d) }); if (!r || !r.done) toast('The Canva design is not on the projector screen.'); }
@@ -1497,6 +1532,7 @@ async function canvaEdit(x) {
   catch (e) { toast(errText(e)); }
 }
 async function canvaStep(d) {
+  if (over) { stepOver(d); return; }
   if (canvaLive()) { const n = song && song.kind === 'canva' && song.media.id === liveMedia.id ? slides.length : 0; canvaPos = Math.max(0, n ? Math.min(canvaPos + d, n - 1) : canvaPos + d); drawCards(); canvaPv(); }
   try { const r = await window.gh.invoke('canva-step', { dir: d }); if (!r || !r.done) toast('The Canva design is not on the projector screen.'); }
   catch (e) { toast(errText(e)); }
@@ -1521,7 +1557,7 @@ function goLiveMedia(x, how) {
   return true;
 }
 function mediaCmd(c) {
-  if (c === 'restart' && canvaLive()) { canvaRestart(); return; }
+  if (c === 'restart' && canvaLive()) { endOver(); canvaRestart(); return; }
   if (c === 'toggle') { vToggle(); return; }
   if (mode !== 'media' || !liveMedia || liveMedia.type === 'canva' || (liveMedia.type !== 'video' && !isOnline(liveMedia))) return;
   if (c === 'restart') { liveMedia.seq = ++mediaSeq; liveMedia.restart = Date.now(); liveMedia.state = 'play'; delete liveMedia.seek; vTime = null; }

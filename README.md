@@ -78,6 +78,7 @@ Press **🎤 Voice** at the top of the window. When the speaker says a Bible ref
 (*"John chapter 3 verse 16"*, *"First Corinthians 13 verse 4"*), GH Show **puts it on the screen at once** in **NASB1995**.
 **Next** goes on through a range; say another reference to jump there.
 
+- **During a Canva design or a PowerPoint, PDF or Word file**, the verse appears on top and the presentation stays where it was. **Esc** (or **Next** after the last verse) goes back to it.
 - ⚙ **Settings → Voice command**: choose the microphone (a feed of the speaker's mic from the mixer works best) and the Bible version.
 - **Tagalog is not reliable yet.** Tagalog book names are often understood, but Tagalog and Spanish numbers (*"tatlumpu at tatlo"*, *"disiseis"*) are usually misheard.
 - **No microphone on the church computer?** Install GH Show on a laptop that has one (both on the same network). On the laptop, ⚙ **Settings → Voice command → Send to another GH Show**:

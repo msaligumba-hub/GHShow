@@ -74,9 +74,11 @@ async function voicePut(ref, verse) {
   const chip = (text, cls) => { if (voiceOn) voiceDraw(text, cls); };
   try {
     const item = await bibleItem(ref, cfg.voiceBible || 'NASB1995', '');
-    openSong(item);
     $('bibRef').value = item.entry.ref;
-    const busy = stopped || loop || mode === 'media';
+    // over a Canva design or a file: the presentation stays where it is, underneath and in the middle
+    if (verse && underKey()) { showOver(item); chip(`Showing ${item.title} · Esc to go back`); return; }
+    const busy = stopped || loop || mode === 'media' || !!(liveSong && liveSong.kind === 'doc' && (mode === 'black' || mode === 'logo'));
+    openSong(item);
     if (verse && !busy) { goLive(0); chip(`Showing ${item.title}`); }
     else { chip(`Opened ${item.title}, not shown`, 'warn'); toast(verse ? `${item.title} is ready. Click a verse to show it.` : `${item.title} is open. Click a verse to show it.`, 5000); }
   } catch (e) { voiceLast = { ref: '', at: 0 }; chip(`Couldn't open ${ref}`, 'bad'); toast(errText(e), 5000); }
