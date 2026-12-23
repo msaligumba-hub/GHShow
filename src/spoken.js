@@ -108,11 +108,11 @@ function numbers(w, i, book, outline) {
   }
   if (from !== null) {
     let k = j;
-    if (TO.has(w[k])) { k++; while (VERSE.has(w[k])) k++; const t = number(w, k); if (t && t.n > from) to = t.n; }
+    if (TO.has(w[k])) { k++; while (VERSE.has(w[k])) k++; const t = number(w, k); if (t && t.n > from) { to = t.n; j = t.next; } }
   } else if (!saidChapter && book !== PSALMS) return null;
   const verses = outline[chapter - 1];
   if (!verses || (from !== null && (from < 1 || from > verses))) return null;
-  return { book, chapter, from, to: from === null ? null : Math.min(to || from, verses) };
+  return { book, chapter, from, to: from === null ? null : Math.min(to || from, verses), end: j };
 }
 
 // text heard -> the last reference in it, or null. outlineOf(bookIndex) gives the verses in each chapter.
@@ -128,7 +128,7 @@ function findSpoken(text, outlineOf) {
       const book = numbered ? BOOK_OF.get(`${before} ${name}`) : BOOK_OF.get(name);
       if (book === undefined) continue;
       const r = numbers(w, i + len, book, outlineOf(book) || []);
-      if (r) found = r;
+      if (r) found = { ...r, start: i, after: w.length - r.end };   // words before the book name and after the numbers
       i += len - 1;
       break;
     }

@@ -46,4 +46,30 @@ const no = [
 ];
 for (const [said, want] of yes) assert.strictEqual(hear(said), want, said);
 for (const said of no) assert.strictEqual(hear(said), null, said);
+// mid-sentence: nothing until the speaker is two words past the reference
+const { setupVoice } = require('../src/voice');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { FILES } = require('../src/voice');
+(async () => {
+  const models = fs.mkdtempSync(path.join(os.tmpdir(), 'ghv-'));
+  FILES.forEach((f) => fs.writeFileSync(path.join(models, f), ''));
+  let say; const told = [];
+  const child = { on: (ev, fn) => { if (ev === 'message') say = fn; }, postMessage: () => say({ type: 'ready' }), kill() {} };
+  const voice = setupVoice({ utilityProcess: { fork: () => child }, dir: models, outline: () => outline, tell: (m) => told.push(m.ref) });
+  await voice.start();
+  const part = (text) => say({ type: 'text', text, partial: true });
+  const end = (text) => say({ type: 'text', text, at: 0, seconds: 5 });
+  part('John chapter 3 verse 1'); part('Romans 8 verses 28 to');
+  assert.deepStrictEqual(told, []);
+  part('John 3:16 tells us'); part('John 3:16 tells us that God');
+  assert.deepStrictEqual(told, ['John 3:16']);
+  end('John 3:16 tells us that God so loved the world.');
+  assert.deepStrictEqual(told, ['John 3:16'], 'not shown twice');
+  end('Now Romans 5:8.');
+  assert.deepStrictEqual(told, ['John 3:16', 'Romans 5:8']);
+  say({ type: 'text', text: 'John 1:9 if we confess', partial: true, clipped: true });   // was "First John"
+  assert.strictEqual(told.length, 2, 'a clipped window edge is ignored');
+  fs.rmSync(models, { recursive: true, force: true });
+  console.log('mid-sentence listening: all checks passed');
+})().catch((e) => { console.error(e); process.exit(1); });
 console.log(`spoken references: ${yes.length + no.length} checks passed`);
