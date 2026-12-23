@@ -17,10 +17,12 @@
     <span class="chip" id="chipSync"><i></i>GH Song Book</span>
     <span class="chip" id="chipPhones" title="Phones connected"><i></i>Phones</span>
     <button class="chip updchip" id="chipUpdate" hidden title="A new version of GH Show is ready">⬆ Update ready</button>
+    <span class="chip" id="chipVoice" hidden aria-live="polite"><i></i><span id="voiceHeard">Listening…</span></span>
     <span class="chip" id="chipLeader" hidden title="The projector follows the worship leader in GH Song Book"><i></i>Following leader</span>
   </div>
   <div id="practiceBar" class="practice" hidden><i></i>Practice mode · the projector and stage are not changing</div>
   <div class="actions">
+    <button id="btnVoice" aria-pressed="false" title="Listen for Bible references and show them on the screen">🎤 Voice</button>
     <button id="btnPractice" title="Ctrl+P">Practice</button>
     <button id="btnObsPhones" title="OBS links, the OBS lower third, and phones">📡 OBS and phones</button>
     <button id="btnQuick" title="M">📣 Quick message</button>
@@ -222,6 +224,12 @@
   <section>
     <h3>Look and feel</h3>
     <div class="btnrow"><button id="btnStyle">Text style…</button><button id="btnAppearance">Appearance…</button><button id="btnLogoSet">Logo…</button><button id="btnKeys">Keyboard shortcuts…</button></div>
+  </section>
+  <section>
+    <h3>Voice command</h3>
+    <p class="muted">Press <b>🎤 Voice</b> at the top. When someone says a Bible reference with its chapter and verse ("John chapter 3 verse 16"), the verse goes on the screen. Say the reference in English: Tagalog numbers are often misheard. It works offline, and no sound is saved or sent anywhere.</p>
+    <label class="field">Microphone<select id="voiceMic"></select></label>
+    <label class="field">Bible version<select id="voiceBible"></select></label>
   </section>
   <section>
     <h3>Bibles</h3>
@@ -555,5 +563,6 @@
 <div id="toast" hidden></div>
 <script src="../src/songs.js"></script>
 <script src="operator.js"></script>
+<script src="voice.js"></script>
 </body>
 </html>

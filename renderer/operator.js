@@ -813,7 +813,7 @@ function drawSettings() {
   $('onProj').checked = !(cfg.outputsOff || {}).projector; $('onStage').checked = !(cfg.outputsOff || {}).stage;
   $('stopShows').value = cfg.stopShows || 'logo'; drawStopPick();
   $('maxLinesSet').value = String(cfg.maxLines || 3);
-  drawBackupStatus(); drawBibleSettings();
+  drawBackupStatus(); drawBibleSettings(); drawVoiceSettings();
   $('screens').innerHTML = displays.map((d) => `<div class="screen"><b>${esc(d.label)}</b>
     <select data-screen="${d.id}" aria-label="Use ${esc(d.label)} for">
       <option value="none"${d.role === 'none' || d.role === 'operator' ? ' selected' : ''}>${d.primary ? 'Operator (this window)' : 'Not used'}</option>

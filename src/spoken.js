@@ -1,0 +1,139 @@
+// GH Show — finds a Bible reference inside spoken words ("turn with me to First Corinthians thirteen verse four",
+// "Juan tres disiseis"). Strict on purpose, because what it finds goes on the screen: it needs a book name followed
+// straight away by the numbers, and both chapter and verse (or the word "chapter", or a Psalm number).
+'use strict';
+
+const clean = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+
+// English and Tagalog names, in Bible order (the same order as BOOKS in bible.js). No short forms: "is", "am" and "so" are words.
+const NAMES = [
+  'genesis', 'exodus|exodo', 'leviticus|levitico', 'numbers|mga bilang|bilang', 'deuteronomy|deuteronomio', 'joshua|josue',
+  'judges|mga hukom|hukom', 'ruth', '1 samuel', '2 samuel', '1 kings|1 mga hari|1 hari', '2 kings|2 mga hari|2 hari',
+  '1 chronicles|1 mga cronica|1 cronica', '2 chronicles|2 mga cronica|2 cronica', 'ezra', 'nehemiah|nehemias', 'esther|ester', 'job',
+  'psalms|psalm|mga awit|awit|salmo|mga salmo', 'proverbs|proverb|mga kawikaan|kawikaan', 'ecclesiastes|eclesiastes',
+  'song of solomon|song of songs|awit ng mga awit', 'isaiah|isaias', 'jeremiah|jeremias', 'lamentations|mga panaghoy|panaghoy',
+  'ezekiel', 'daniel', 'hosea|oseas', 'joel', 'amos', 'obadiah|abdias', 'jonah|jonas', 'micah|mikas', 'nahum', 'habakkuk|habacuc',
+  'zephaniah|sofonias', 'haggai|hageo', 'zechariah|zacarias', 'malachi|malakias', 'matthew|mateo', 'mark|marcos', 'luke|lucas',
+  'john|juan', 'acts|mga gawa|gawa', 'romans|mga taga roma|taga roma|roma', '1 corinthians|1 mga taga corinto|1 taga corinto|1 corinto',
+  '2 corinthians|2 mga taga corinto|2 taga corinto|2 corinto', 'galatians|mga taga galacia|taga galacia|galacia',
+  'ephesians|mga taga efeso|taga efeso|efeso', 'philippians|mga taga filipos|taga filipos|filipos',
+  'colossians|mga taga colosas|taga colosas|colosas', '1 thessalonians|1 mga taga tesalonica|1 taga tesalonica|1 tesalonica',
+  '2 thessalonians|2 mga taga tesalonica|2 taga tesalonica|2 tesalonica', '1 timothy|1 kay timoteo|1 timoteo',
+  '2 timothy|2 kay timoteo|2 timoteo', 'titus|kay tito|tito', 'philemon|kay filemon|filemon', 'hebrews|mga hebreo|hebreo',
+  'james|santiago', '1 peter|1 pedro', '2 peter|2 pedro', '1 john|1 juan', '2 john|2 juan', '3 john|3 juan', 'jude|judas',
+  'revelation|revelations|apocalipsis|pahayag',
+];
+const BOOK_OF = new Map();
+let LONGEST = 1;
+NAMES.forEach((list, i) => list.split('|').forEach((n) => { BOOK_OF.set(n, i); LONGEST = Math.max(LONGEST, n.split(' ').length); }));
+const PSALMS = 18;
+
+const ORDINAL = { first: 1, '1st': 1, una: 1, unang: 1, second: 2, '2nd': 2, ikalawa: 2, ikalawang: 2, pangalawa: 2, pangalawang: 2, third: 3, '3rd': 3, ikatlo: 3, ikatlong: 3, pangatlo: 3, pangatlong: 3 };
+
+const UNITS = {};
+const add = (words, from) => words.split(' ').forEach((w, i) => w.split('/').forEach((x) => { UNITS[x] = from + i; }));
+add('one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen', 1);
+add('isa dalawa tatlo apat lima anim pito walo siyam sampu labing-isa/labinisa labindalawa labintatlo labing-apat/labingapat labinlima labing-anim/labinganim labimpito labingwalo/labinwalo labinsiyam', 1);
+add('uno dos tres kwatro/kuwatro singko sais/says siyete/syete otso nuwebe/nwebe dyes/diyes onse dose trese katorse kinse disiseis/disisais disisiete/disisyete disiotso/disiocho disinuwebe/disinwebe', 1);
+const TENS = {};
+'twenty/dalawampu/beinte/bente thirty/tatlumpu/trenta/treinta forty/apatnapu/kwarenta/kuwarenta fifty/limampu/singkwenta/singkuwenta sixty/animnapu/sisenta/sesenta seventy/pitumpu/sitenta/setenta eighty/walumpu/otsenta/ochenta ninety/siyamnapu/nobenta'
+  .split(' ').forEach((w, i) => w.split('/').forEach((x) => { TENS[x] = (i + 2) * 10; }));
+
+function words(text) {
+  return clean(text)
+    .replace(/(\d)\s*[–—-]\s*(\d)/g, '$1 - $2')
+    .replace(/\b(dalawampu|tatlumpu|limampu|pitumpu|walumpu)'?t\b/g, '$1')
+    .replace(/\b(labing)[\s-]+(isa|apat|anim|walo)\b/g, '$1$2')
+    .replace(/\b(disi)[\s,-]+(seis|sais|says|siete|syete|otso|ocho|nuwebe|nwebe)\b/g, '$1$2')
+    .replace(/\btaga-/g, 'taga ')
+    .match(/\d+(?:st|nd|rd)\b|\d+|[a-z]+(?:-[a-z]+)?|:|-/g) || [];
+}
+
+// the number that starts at w[i] -> { n, next } or null
+function number(w, i) {
+  if (/^\d+$/.test(w[i] || '')) return { n: +w[i], next: i + 1, digits: w[i] };
+  let n = 0, j = i;
+  if ((w[j] === 'one' && w[j + 1] === 'hundred') || (w[j] === 'isang' && w[j + 1] === 'daan') || w[j] === 'sandaan' || w[j] === 'siyento') {
+    n = 100; j += w[j] === 'sandaan' || w[j] === 'siyento' ? 1 : 2;
+    if ((w[j] === 'and' || w[j] === 'at') && number(w, j + 1)) j++;
+    const rest = number(w, j);
+    return rest && rest.n < 100 && !rest.digits ? { n: n + rest.n, next: rest.next } : { n, next: j };
+  }
+  const [a, b] = String(w[j] || '').split('-');
+  if (TENS[a] && b && UNITS[b] < 10) return { n: TENS[a] + UNITS[b], next: j + 1 };
+  if (TENS[w[j]]) {
+    let k = j + 1; if (w[k] === 'at' || w[k] === 't') k++;
+    return UNITS[w[k]] < 10 ? { n: TENS[w[j]] + UNITS[w[k]], next: k + 1 } : { n: TENS[w[j]], next: j + 1 };
+  }
+  return UNITS[w[j]] ? { n: UNITS[w[j]], next: j + 1 } : null;
+}
+
+const CHAPTER = new Set(['chapter', 'chapters', 'kapitulo', 'kabanata', 'capitulo']);
+const VERSE = new Set(['verse', 'verses', 'talata', 'bersikulo', 'bersiculo', 'versikulo', 'vs', 'v']);
+const TO = new Set(['to', 'through', 'thru', 'until', 'and', 'hanggang', '-']);
+const FILLER = new Set(['and', 'at', 'ang', 'sa', 'ng', 'the', ':']);
+
+// the chapter and verse that follow a book name. outline: verses in each chapter of this book, [31, 25, …]
+function numbers(w, i, book, outline) {
+  let j = i;
+  const skip = (set) => { let hit = false; while (set.has(w[j]) || (FILLER.has(w[j]) && set.has(w[j + 1]))) { if (set.has(w[j])) hit = true; j++; } return hit; };
+  const saidChapter = skip(CHAPTER);
+  const oneChapter = outline.length === 1;
+  let chapter, from = null, to = null;
+  if (oneChapter) {
+    skip(VERSE);
+    let v = number(w, j); if (!v) return null;
+    if (v.n === 1 && !saidChapter) { const save = j; j = v.next; skip(VERSE); const v2 = number(w, j); if (v2) v = v2; else j = save; }
+    chapter = 1; from = v.n; j = v.next;
+  } else {
+    const c = number(w, j); if (!c) return null;
+    chapter = c.n; j = c.next;
+    // "Romans 828" or "Philippians 413": the chapter and verse came out as one number
+    if (c.digits && chapter > outline.length && c.digits.length >= 3) {
+      const cuts = [];
+      for (let k = 1; k < c.digits.length; k++) {
+        const ch = +c.digits.slice(0, k), v = +c.digits.slice(k);
+        if (c.digits[k] !== '0' && outline[ch - 1] >= v) cuts.push([ch, v]);
+      }
+      if (cuts.length !== 1) return null;   // could be read two ways: better to show nothing
+      [chapter, from] = cuts[0];
+    } else {
+      let sep = false;
+      while (w[j] === ':' || w[j] === '-') { j++; sep = true; }
+      const saidVerse = skip(VERSE);
+      const v = number(w, j);
+      if (v) { from = v.n; j = v.next; }
+      else if (saidVerse || sep) return null;
+    }
+  }
+  if (from !== null) {
+    let k = j;
+    if (TO.has(w[k])) { k++; while (VERSE.has(w[k])) k++; const t = number(w, k); if (t && t.n > from) to = t.n; }
+  } else if (!saidChapter && book !== PSALMS) return null;
+  const verses = outline[chapter - 1];
+  if (!verses || (from !== null && (from < 1 || from > verses))) return null;
+  return { book, chapter, from, to: from === null ? null : Math.min(to || from, verses) };
+}
+
+// text heard -> the last reference in it, or null. outlineOf(bookIndex) gives the verses in each chapter.
+function findSpoken(text, outlineOf) {
+  const w = words(text);
+  let found = null;
+  for (let i = 0; i < w.length; i++) {
+    for (let len = Math.min(LONGEST, w.length - i); len > 0; len--) {
+      const name = w.slice(i, i + len).join(' ');
+      // a numbered book: "First Corinthians", "Ikalawang Pedro", "1 John"
+      const before = ORDINAL[w[i - 1]] || (/^[1-3]$/.test(w[i - 1] || '') ? +w[i - 1] : null) || { one: 1, two: 2, three: 3 }[w[i - 1]];
+      const numbered = before && BOOK_OF.has(`${before} ${name}`);
+      const book = numbered ? BOOK_OF.get(`${before} ${name}`) : BOOK_OF.get(name);
+      if (book === undefined) continue;
+      const r = numbers(w, i + len, book, outlineOf(book) || []);
+      if (r) found = r;
+      i += len - 1;
+      break;
+    }
+  }
+  return found;
+}
+
+module.exports = { findSpoken, words };

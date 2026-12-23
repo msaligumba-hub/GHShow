@@ -62,6 +62,8 @@ jobs:
           node-version: 22
       - run: npm install --no-audit --no-fund
       - run: npm test
+      - name: Get the voice command's speech models
+        run: npm run speech
       - name: Start a draft release for this version (one place for all the files)
         shell: bash
         run: |

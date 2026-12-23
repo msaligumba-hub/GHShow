@@ -1,6 +1,6 @@
 // GH Show — main process: windows, screens, saving, and GH Song Book sync.
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, session, utilityProcess } = require('electron');
 // videos (including YouTube) start with sound on the projector without a click
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const fs = require('fs');
@@ -14,6 +14,7 @@ const fsImport = require('./src/freeshow-import');
 const fsExport = require('./src/freeshow-export');
 const AdmZip = require('adm-zip');
 const bible = require('./src/bible');
+const { setupVoice } = require('./src/voice');
 const bibleImport = require('./src/bibleimport');
 const crypto = require('crypto');
 const { Media } = require('./src/media');
@@ -52,6 +53,8 @@ const DEFAULT_CONFIG = {
   onlineBibles: [],         // [{ id, abbr, name, lang }] chosen from API.Bible
   bibleMain: 'KJV',
   bibleSecond: 'ADB',
+  voiceBible: 'NASB1995',   // the version a spoken reference opens in
+  voiceMic: '',             // microphone for the voice command ('' = the computer's default)
   // how words look on the projector (Settings → Text style)
   textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
   bibleStyle: { tpl: 'Scripture', size: 'S', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
@@ -499,6 +502,23 @@ ipcMain.handle('export', async (e, { format, ids, withChords, name }) => {
   shell.openPath(r.filePaths[0]);
   return { path: r.filePaths[0], count: songs.length };
 });
+
+/* ---------------- voice command ---------------- */
+
+let voice = null, voiceOutline = null;
+function voiceEngine() {
+  if (!voice) voice = setupVoice({
+    utilityProcess,
+    dir: app.isPackaged ? path.join(process.resourcesPath, 'speech') : path.join(__dirname, 'assets', 'speech'),
+    outline: () => voiceOutline || (voiceOutline = bible.getOutline(bibleDir(), 'KJV')),
+    tell: (m) => tellOperator('voice', m),
+  });
+  return voice;
+}
+const fromOperator = (e) => !!operator && !operator.isDestroyed() && e.sender === operator.webContents;
+ipcMain.handle('voice-start', (e) => fromOperator(e) && voiceEngine().start());
+ipcMain.handle('voice-stop', () => { if (voice) voice.stop(); return true; });
+ipcMain.on('voice-audio', (e, samples) => { if (voice && fromOperator(e)) voice.audio(samples); });
 
 /* ---------------- Bibles ---------------- */
 
@@ -983,8 +1003,11 @@ app.whenReady().then(() => {
     library.mediaSeeded = 'cleaned'; saveLibrary();
   }
   // let the text style editor list the fonts installed on this computer
-  session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'local-fonts' || perm === 'clipboard-sanitized-write'));
-  session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'local-fonts' || perm === 'clipboard-sanitized-write');
+  // the microphone is for the voice command only: the operator window, sound but never the camera
+  const allowed = (wc, perm) => perm === 'local-fonts' || perm === 'clipboard-sanitized-write';
+  const isOperator = (wc) => !!operator && !operator.isDestroyed() && wc === operator.webContents;
+  session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(allowed(wc, perm) || (perm === 'media' && isOperator(wc) && (d.mediaTypes || []).every((t) => t === 'audio'))));
+  session.defaultSession.setPermissionCheckHandler((wc, perm, origin, d) => allowed(wc, perm) || (perm === 'media' && isOperator(wc) && d.mediaType !== 'video'));
   try { store.dailyBackup(); } catch (e) { /* first run */ }
 
   powerSaveBlocker.start('prevent-display-sleep');
@@ -1008,6 +1031,7 @@ app.whenReady().then(() => {
 app.on('second-instance', () => { if (operator) { if (operator.isMinimized()) operator.restore(); operator.focus(); } });
 
 app.on('before-quit', () => {
+  if (voice) voice.stop();
   if (server) server.stop();
   if (leader) leader.stop();
   try { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); } catch (e) { /* ignore */ }

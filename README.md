@@ -72,6 +72,20 @@ Export writes a FreeShow `.project`, FreeShow `.show` files, ChordPro or plain t
 
 Verses and slides can be added to a service with **+ Add to this service**; they stay on this computer.
 
+## Voice command
+
+Press **🎤 Voice** at the top of the window. When the speaker says a Bible reference with its chapter and verse, in English
+(*"John chapter 3 verse 16"*, *"First Corinthians 13 verse 4"*), GH Show **puts it on the screen at once** in **NASB1995**.
+**Next** goes on through a range; say another reference to jump there.
+
+- ⚙ **Settings → Voice command**: choose the microphone (a feed of the speaker's mic from the mixer works best) and the Bible version.
+- **Tagalog is not reliable yet.** Tagalog book names are often understood, but Tagalog and Spanish numbers (*"tatlumpu at tatlo"*, *"disiseis"*) are usually misheard.
+- It only listens while the button is on, and it is off each time GH Show starts. It works offline; no sound is saved or sent anywhere.
+- A chapter on its own ("Genesis chapter 1") is opened but not shown. While **Stop presenting**, a video, or the countdown is up, the verse is opened and not shown.
+- **Practice** mode lets you try it without changing the screens. **Clear text** (Esc) removes a verse that shouldn't be there.
+- If Windows blocks the microphone: Windows Settings → Privacy & security → Microphone → allow desktop apps.
+- Speech recognition: Whisper (OpenAI, MIT) and Silero VAD (MIT), run by sherpa-onnx (Apache 2.0).
+
 ## Media, text style and the look of GH Show
 
 - **Media tab**: your images and videos in folders (Backgrounds, Worship loops, Announcements, or make your own), plus the built-in backgrounds.
@@ -127,6 +141,7 @@ Everything from the plan: operator window, projector, stage screen with chords, 
 
 ```
 npm install
+npm run speech   # once: the voice command's models
 npm test
 npm start
 ```

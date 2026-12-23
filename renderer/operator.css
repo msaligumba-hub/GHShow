@@ -395,3 +395,6 @@ html.light .queue .qt{background:#fff}
 .card.dragging{opacity:.4}.card.dropat{box-shadow:-4px 0 0 0 var(--accent)}
 .arrtag{color:#9cc3ff;font-size:11px}
 .menu .mh{padding:4px 10px;font-size:10px;letter-spacing:.06em;color:var(--mute);font-weight:700;text-transform:uppercase}
+
+/* voice command */
+#chipVoice span{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

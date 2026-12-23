@@ -2,5 +2,6 @@ node_modules/
 dist/
 build/
 assets/backgrounds/
+assets/speech/
 assets/logo.png.b64
 *.log

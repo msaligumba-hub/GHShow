@@ -1,7 +1,7 @@
 {
   "name": "gh-show",
   "productName": "GH Show",
-  "version": "0.25.2",
+  "version": "0.26.0",
   "description": "Lyrics, Bible and slides projection for Greater Heights Christian Worship Center",
   "main": "main.js",
   "author": "Greater Heights Christian Worship Center",
@@ -9,8 +9,9 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/songs.test.js",
-    "dist": "electron-builder --win nsis --publish never"
+    "test": "node test/songs.test.js && node test/spoken.test.js",
+    "dist": "electron-builder --win nsis --publish never",
+    "speech": "node scripts/get_speech.js"
   },
   "devDependencies": {
     "electron": "^45.6.1",
@@ -46,6 +47,13 @@
         "filter": [
           "*.json.gz"
         ]
+      },
+      {
+        "from": "assets/speech",
+        "to": "speech",
+        "filter": [
+          "**/*"
+        ]
       }
     ],
     "win": {
@@ -67,11 +75,15 @@
         "repo": "GHShow",
         "releaseType": "draft"
       }
+    ],
+    "asarUnpack": [
+      "node_modules/sherpa-onnx-*/**"
     ]
   },
   "dependencies": {
     "adm-zip": "^0.5.18",
     "electron-updater": "^6.8.11",
-    "qrcode": "^1.5.4"
+    "qrcode": "^1.5.4",
+    "sherpa-onnx-node": "^2.0.4"
   }
 }
