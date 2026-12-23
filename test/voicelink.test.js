@@ -18,7 +18,7 @@ const L = require('../src/voicelink');
     await assert.rejects(L.pair('127.0.0.1:5391', '0000'), /PIN/);
     const { url, token } = await L.pair('127.0.0.1:5391', '4321');
     await L.send(url, token, 'John 3:16', true);
-    assert.deepStrictEqual([got[0].cmd, got[0].arg], ['voiceShow', { ref: 'John 3:16', verse: true }]);
+    assert.deepStrictEqual([got[0].cmd, got[0].arg], ['voiceShow', { ref: 'John 3:16', verse: true, version: null }]);
     config.devices[0].role = 'speaker';
     await assert.rejects(L.send(url, token, 'John 3:16', true), /not allowed/);
     config.devices = [];

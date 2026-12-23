@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { findSpoken } = require('./spoken');
+const { findSpoken, findVersion } = require('./spoken');
 const bible = require('./bible');
 
 const FILES = ['encoder.int8.onnx', 'decoder.int8.onnx', 'tokens.txt', 'silero_vad.onnx'];
@@ -35,12 +35,15 @@ function setupVoice({ utilityProcess, dir, outline, tell }) {
   function heard({ text, at, seconds, partial, clipped }) {
     const outlineOf = (i) => outline()[i];
     let r = findSpoken(text, outlineOf);
+    let v = findVersion(text);
     if (partial) {
       // mid-sentence, only act once the speaker has moved on by two words: before that "verse 1" may be
       // on its way to "verse 16", or a range may not be finished
-      // When the start of the sentence has been cut off, a name right at the edge may have lost its "First"
-      if (r && clipped && r.start < 2) return;
-      if (r && r.from !== null && r.after >= 2 && place(r) !== shown) { shown = place(r); tell({ text, ref: bible.refLabel(r, 'English'), verse: true }); }
+      // When the start of the sentence has been cut off, a name right at the edge may have lost its "First" or "New"
+      if (clipped && r && r.start < 2) r = null;
+      if (clipped && v && v.start < 2) v = null;
+      if (r && (r.from === null || r.after < 2)) return;
+      bring(text, r, v);
       return;
     }
     const already = shown; shown = null;
@@ -51,8 +54,29 @@ function setupVoice({ utilityProcess, dir, outline, tell }) {
       if (both && both.from !== null) r = both;
     }
     last = r && r.from !== null ? null : { text, end: at + seconds };
-    if (already && r && place(r) === already) return;   // it is on the screen since mid-sentence
-    tell({ text, ref: r ? bible.refLabel(r, 'English') : null, verse: !!(r && r.from !== null) });
+    shown = already;
+    if (!bring(text, r, v)) {
+      // nothing new: say what was heard, unless it is already on the screen since mid-sentence
+      if (!already) tell({ text, ref: null, verse: false });
+    }
+    shown = null;
+  }
+
+  // tells the operator about a new reference, or a new version for the one asked about; true when there was either
+  function bring(text, r, v) {
+    const version = v ? v.abbr : null;
+    if (r && (!shown || shown.place !== place(r) || (version && version !== shown.version))) {
+      shown = { place: place(r), version };
+      tell({ text, ref: bible.refLabel(r, 'English'), verse: r.from !== null, version });
+      return true;
+    }
+    // "let's read that in the King James": the verse on the screen, in another version
+    if (!r && v && v.asked && (!shown || shown.version !== version)) {
+      shown = { place: shown && shown.place, version };
+      tell({ text, ref: null, verse: false, version });
+      return true;
+    }
+    return !!(r && shown);
   }
 
   return {

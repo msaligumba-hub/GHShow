@@ -527,7 +527,7 @@ ipcMain.handle('voice-link', async (e, { to, pin } = {}) => {
   else { config.voiceSendTo = ''; config.voiceSendToken = ''; }
   saveConfig(); return publicConfig();
 });
-ipcMain.handle('voice-send', (e, { ref, verse }) => fromOperator(e) && voiceLink.send(config.voiceSendTo, config.voiceSendToken, ref, verse));
+ipcMain.handle('voice-send', (e, { ref, verse, version }) => fromOperator(e) && voiceLink.send(config.voiceSendTo, config.voiceSendToken, ref, verse, version));
 ipcMain.on('voice-audio', (e, samples) => { if (voice && fromOperator(e)) voice.audio(samples); });
 
 /* ---------------- Bibles ---------------- */

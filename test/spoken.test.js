@@ -69,7 +69,24 @@ const { FILES } = require('../src/voice');
   assert.deepStrictEqual(told, ['John 3:16', 'Romans 5:8']);
   say({ type: 'text', text: 'John 1:9 if we confess', partial: true, clipped: true });   // was "First John"
   assert.strictEqual(told.length, 2, 'a clipped window edge is ignored');
+  told.length = 0;
+  const heard = [];
+  const two = setupVoice({ utilityProcess: { fork: () => child }, dir: models, outline: () => outline, tell: (m) => heard.push(`${m.ref} ${m.version}`) });
+  await two.start();
+  part('Romans 5:8 in the'); part('Romans 5:8 in the King James'); end('Romans 5:8 in the King James.');
+  assert.deepStrictEqual(heard.splice(0), ['Romans 5:8 null', 'Romans 5:8 KJV']);
+  end("Let's read that in the NLT.");
+  assert.deepStrictEqual(heard.splice(0), ['null NLT']);
   fs.rmSync(models, { recursive: true, force: true });
   console.log('mid-sentence listening: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });
+// a version asked for by name
+const { findVersion } = require('../src/spoken');
+const ask = (t) => { const v = findVersion(t); return v ? `${v.abbr}${v.asked ? '' : ' (mention)'}` : null; };
+for (const [said, want] of [
+  ['John 3:16 in the King James', 'KJV'], ['read it in the New King James Version', 'NKJV'], ["let's read that in the NLT", 'NLT'],
+  ['Let us read from the N.L.T.', 'NLT'], ['New American Standard please', 'NASB1995'], ['the American Standard Version', 'ASV'],
+  ['basahin natin sa Tagalog', 'MBBTAG'], ['in the Ang Dating Biblia', 'ADB'], ['the Berean Bible', 'BSB'],
+  ['King James was a king of England', 'KJV (mention)'], ['ang salita ng Diyos ay buhay', null], ['we have new life and a new living hope', null],
+]) assert.strictEqual(ask(said), want, said);
 console.log(`spoken references: ${yes.length + no.length} checks passed`);

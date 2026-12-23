@@ -136,4 +136,43 @@ function findSpoken(text, outlineOf) {
   return found;
 }
 
-module.exports = { findSpoken, words };
+// a Bible version asked for by name. Longer names come first ("New King James" before "King James").
+const VERSIONS = [
+  ['NKJV', 'new king james|nkjv'], ['KJV', 'king james|kjv'],
+  ['NASB1995', 'new american standard|nasb'], ['ASV', 'american standard|asv'],
+  ['NLT1996', 'nlt 1996'], ['NLT', 'new living translation|new living version|nlt'],
+  ['NIV', 'new international version|niv'], ['ESV', 'english standard version|esv'], ['BSB', 'berean|bsb'],
+  ['TPT', 'passion translation|tpt'],
+  ['ADB', 'ang dating biblia|dating biblia|adb'], ['MBBTAG', 'magandang balita|mbbtag|mbb|in tagalog|sa tagalog|tagalog version|tagalog bible'],
+  // "salita ng Diyos" is just "the word of God" in a sermon, so this one needs its letters or "version"
+  ['ASND', 'asnd|salita ng diyos version|salita ng diyos bible'],
+];
+const ASK_BEFORE = new Set(['in', 'from', 'read', 'using', 'use', 'sa', 'basahin']);
+const ASK_AFTER = new Set(['version', 'translation', 'bible', 'biblia', 'please', 'naman']);
+
+// -> { abbr, asked, start } or null. asked: it sounds like a request ("in the King James"), not a passing mention.
+function findVersion(text) {
+  // "N.L.T." and "N K J V" come out as single letters: put them back together
+  const w = [];
+  let spelling = false;
+  for (const x of words(text)) {
+    const letter = /^[a-z]$/.test(x);
+    if (letter && spelling) w[w.length - 1] += x; else w.push(x);
+    spelling = letter;
+  }
+  let found = null;
+  for (let i = 0; i < w.length; i++) {
+    for (const [abbr, names] of VERSIONS) {
+      const name = names.split('|').find((n) => w.slice(i, i + n.split(' ').length).join(' ') === n);
+      if (!name) continue;
+      const end = i + name.split(' ').length;
+      const asked = /^(in|sa|read) /.test(name) || ASK_AFTER.has(w[end]) || w.slice(Math.max(0, i - 3), i).some((x) => ASK_BEFORE.has(x));
+      found = { abbr, asked, start: i };
+      i = end - 1;
+      break;
+    }
+  }
+  return found;
+}
+
+module.exports = { findSpoken, findVersion, words };

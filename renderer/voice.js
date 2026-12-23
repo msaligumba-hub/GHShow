@@ -56,24 +56,36 @@ async function voiceStart() {
 window.gh.on('voice', async (m) => {
   if (m.error) { if (voiceOn) voiceStop(m.error); return; }
   if (!voiceOn) return;
-  if (!m.ref) { voiceDraw(`Heard: ${m.text}`); return; }
+  if (!m.ref && !m.version) { voiceDraw(`Heard: ${m.text}`); return; }
+  const what = [m.ref, m.version].filter(Boolean).join(' in ');
   // the same words again within a moment (an echo, or the reader repeating it) don't start the passage over
-  if (m.ref === voiceLast.ref && Date.now() - voiceLast.at < 20000) return;
-  voiceLast = { ref: m.ref, at: Date.now() };
-  if (!cfg.voiceSendTo) { await voicePut(m.ref, m.verse); return; }
+  if (what === voiceLast.ref && Date.now() - voiceLast.at < 20000) return;
+  voiceLast = { ref: what, at: Date.now() };
+  if (!cfg.voiceSendTo) { await voicePut(m.ref, m.verse, m.version); return; }
   // voice laptop: the church computer shows it
   try {
-    await window.gh.invoke('voice-send', { ref: m.ref, verse: m.verse });
-    voiceDraw(`Sent ${m.ref} to the church computer`);
-  } catch (e) { voiceLast = { ref: '', at: 0 }; voiceDraw(`Couldn't send ${m.ref}`, 'bad'); toast(errText(e), 6000); }
+    await window.gh.invoke('voice-send', { ref: m.ref, verse: m.verse, version: m.version });
+    voiceDraw(`Sent ${what} to the church computer`);
+  } catch (e) { voiceLast = { ref: '', at: 0 }; voiceDraw(`Couldn't send ${what}`, 'bad'); toast(errText(e), 6000); }
 });
 
 // open a heard reference on this computer and, when it is safe to, put it on the screen
 // (also used by operator.js when the voice laptop sends one)
-async function voicePut(ref, verse) {
+async function voicePut(ref, verse, version) {
   const chip = (text, cls) => { if (voiceOn) voiceDraw(text, cls); };
+  // the passage that is up (or opened and waiting), for "read that in the King James"
+  const up = over ? over.item : liveSong && liveSong.kind === 'bible' ? liveSong : song && song.kind === 'bible' ? song : null;
+  if (version && up && (!ref || ref === up.entry.ref)) { await voiceSwitch(up, version, chip); return; }
+  if (!ref) { chip(`Heard ${version}, but there is no verse up`, 'warn'); return; }
   try {
-    const item = await bibleItem(ref, cfg.voiceBible || 'NASB1995', '');
+    const usual = cfg.voiceBible || 'NASB1995';
+    let item;
+    try { item = await bibleItem(ref, voiceVersion(version) || usual, ''); }
+    catch (e) {
+      if (!version) throw e;
+      item = await bibleItem(ref, usual, '');
+      toast(`${version} isn't available for ${ref}, so it is in ${usual}.`, 6000);
+    }
     $('bibRef').value = item.entry.ref;
     // over a Canva design or a file: the presentation stays where it is, underneath and in the middle
     if (verse && underKey()) { showOver(item); chip(`Showing ${item.title} · Esc to go back`); return; }
@@ -82,6 +94,28 @@ async function voicePut(ref, verse) {
     if (verse && !busy) { goLive(0); chip(`Showing ${item.title}`); }
     else { chip(`Opened ${item.title}, not shown`, 'warn'); toast(verse ? `${item.title} is ready. Click a verse to show it.` : `${item.title} is open. Click a verse to show it.`, 5000); }
   } catch (e) { voiceLast = { ref: '', at: 0 }; chip(`Couldn't open ${ref}`, 'bad'); toast(errText(e), 5000); }
+}
+
+// the name heard -> a version on this computer ("NIV" may be listed as "NIV11" by API.Bible)
+function voiceVersion(name) {
+  if (!name) return null;
+  const v = bibleVersions.find((x) => x.abbr.toUpperCase() === name) || bibleVersions.find((x) => x.kind === 'online' && x.abbr.toUpperCase().startsWith(name));
+  return v ? v.abbr : name;
+}
+
+// the same passage in another version, staying on the same verse
+async function voiceSwitch(up, version, chip) {
+  try {
+    const item = await bibleItem(up.entry.ref, voiceVersion(version), '');
+    const at = (i) => Math.max(0, Math.min(i, item.slides.length - 1));
+    if (over && over.item === up) { over.item = item; over.i = at(over.i); send(); reportVerse(item.slides[over.i]); }
+    else {
+      const wasLive = liveSong === up, i = at(liveIdx);
+      openSong(item);
+      if (wasLive && !stopped && !loop && mode !== 'media') goLive(i);
+    }
+    chip(`Showing ${item.title} in ${item.entry.a}`);
+  } catch (e) { voiceLast = { ref: '', at: 0 }; chip(`${version} isn't available`, 'bad'); toast(errText(e), 5000); }
 }
 
 function drawVoiceLink() {

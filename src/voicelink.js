@@ -24,8 +24,8 @@ async function pair(to, pin) {
   return { url, token: r.token };
 }
 
-async function send(url, token, ref, verse) {
-  const r = await post(`${url}/api/cmd`, { token, cmd: 'voiceShow', arg: { ref, verse: !!verse } });
+async function send(url, token, ref, verse, version) {
+  const r = await post(`${url}/api/cmd`, { token, cmd: 'voiceShow', arg: { ref: ref || null, verse: !!verse, version: version || null } });
   if (r.status === 401) throw new Error('The church computer no longer knows this laptop. Connect it again in ⚙ Settings → Voice command.');
   if (!r.ok) throw new Error(r.error || 'The church computer did not accept the verse.');
   return true;
