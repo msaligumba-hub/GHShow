@@ -1,6 +1,6 @@
 // GH Show — main process: windows, screens, saving, and GH Song Book sync.
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, session, utilityProcess } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, powerSaveBlocker, shell, dialog, session, utilityProcess, desktopCapturer } = require('electron');
 // videos (including YouTube) start with sound on the projector without a click
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 const fs = require('fs');
@@ -55,7 +55,7 @@ const DEFAULT_CONFIG = {
   bibleMain: 'KJV',
   bibleSecond: 'ADB',
   voiceBible: 'NASB1995',   // the version a spoken reference opens in
-  voiceMic: '',             // microphone for the voice command ('' = the computer's default)
+  voiceMic: '',             // what the voice command hears: '' = default microphone, 'computer' = the computer's own sound
   voiceSendTo: '',          // voice laptop: the church computer that shows the verses ('' = show them here)
   voiceSendToken: '',
   // how words look on the projector (Settings → Text style)
@@ -1014,10 +1014,19 @@ app.whenReady().then(() => {
   }
   // let the text style editor list the fonts installed on this computer
   // the microphone is for the voice command only: the operator window, sound but never the camera
-  const allowed = (wc, perm) => perm === 'local-fonts' || perm === 'clipboard-sanitized-write';
+  const allowed = (wc, perm) => perm === 'local-fonts' || perm === 'clipboard-sanitized-write' || (perm === 'display-capture' && !!operator && !operator.isDestroyed() && wc === operator.webContents);
   const isOperator = (wc) => !!operator && !operator.isDestroyed() && wc === operator.webContents;
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb, d) => cb(allowed(wc, perm) || (perm === 'media' && isOperator(wc) && (d.mediaTypes || []).every((t) => t === 'audio'))));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin, d) => allowed(wc, perm) || (perm === 'media' && isOperator(wc) && d.mediaType !== 'video'));
+  // "Listen to this computer's sound" (a Zoom caller): Windows hands over what the speakers play.
+  // The capture has to come with a screen; the operator window drops the picture at once and keeps only the sound.
+  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+    const mine = !!operator && !operator.isDestroyed() && request.frame === operator.webContents.mainFrame;
+    if (!mine || config.voiceMic !== 'computer') return callback({});
+    desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+      .then((s) => callback(s[0] ? { video: s[0], audio: 'loopback' } : {}))
+      .catch(() => callback({}));
+  });
   try { store.dailyBackup(); } catch (e) { /* first run */ }
 
   powerSaveBlocker.start('prevent-display-sleep');

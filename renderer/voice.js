@@ -3,23 +3,35 @@
 'use strict';
 let voiceOn = false, voiceMicNow = null, voiceLast = { ref: '', at: 0 };
 
-async function voiceMicOpen() {
-  const id = cfg.voiceMic;
+// what this computer is playing: a Zoom caller, heard without a virtual cable (Windows)
+async function computerSound() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { throw new Error('Can\'t listen to this computer\'s sound. Pick a microphone in ⚙ Settings → Voice command.'); }
+  stream.getVideoTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
+  if (!stream.getAudioTracks().length) throw new Error('Windows did not give GH Show the computer\'s sound. Check the speakers are on and not muted.');
+  return stream;
+}
+
+async function microphone(id) {
   // no noise or echo tricks: they are made for calls and can swallow parts of a sermon
   const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: true, ...(id ? { deviceId: { exact: id } } : {}) };
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio }); }
+  try { return await navigator.mediaDevices.getUserMedia({ audio }); }
   catch (e) {
     if (id && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) throw new Error('The chosen microphone isn\'t connected. Pick another in ⚙ Settings → Voice command.');
     throw new Error('Can\'t use the microphone. Check it is plugged in and that Windows lets desktop apps use it.');
   }
+}
+
+async function voiceMicOpen() {
+  const stream = cfg.voiceMic === 'computer' ? await computerSound() : await microphone(cfg.voiceMic);
   const ctx = new AudioContext({ sampleRate: 16000 });
   await ctx.audioWorklet.addModule('mic-worklet.js');
   const node = new AudioWorkletNode(ctx, 'gh-mic');
   node.port.onmessage = (e) => window.gh.voiceAudio(e.data);
   ctx.createMediaStreamSource(stream).connect(node);
   node.connect(ctx.destination);   // the worklet writes no sound out; this only keeps it running
-  stream.getAudioTracks()[0].onended = () => voiceStop('The microphone was disconnected. Voice listening stopped.');
+  stream.getAudioTracks()[0].onended = () => voiceStop('The sound stopped (was the device unplugged or changed?). Voice listening stopped.');
   return { close: () => { node.port.onmessage = null; stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); ctx.close(); } };
 }
 
@@ -43,14 +55,15 @@ function voiceStop(why) {
 
 async function voiceStart() {
   voiceOn = true; voiceDraw('Starting…', 'warn');
+  let mic = null;
   try {
-    await window.gh.invoke('voice-start');
-    const mic = await voiceMicOpen();
-    if (!voiceOn) { mic.close(); return; }   // switched off while it was starting
+    mic = await voiceMicOpen();   // first, while the click still counts for Windows
+    if (voiceOn) await window.gh.invoke('voice-start');
+    if (!voiceOn) { mic.close(); window.gh.invoke('voice-stop'); return; }   // switched off while it was starting
     voiceMicNow = mic;
     voiceDraw();
     toast('Listening for Bible references.');
-  } catch (e) { if (voiceOn) voiceStop(errText(e)); }
+  } catch (e) { if (mic) mic.close(); if (voiceOn) voiceStop(errText(e)); }
 }
 
 window.gh.on('voice', async (m) => {
@@ -137,7 +150,8 @@ async function drawVoiceSettings() {
   const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
   const mic = cfg.voiceMic || '';
-  $('voiceMic').innerHTML = opt('', 'Computer\'s default microphone', mic) + inputs.map((d, i) => opt(d.deviceId, d.label || `Microphone ${i + 1}`, mic)).join('');
+  const computer = navigator.platform.startsWith('Win') || mic === 'computer' ? opt('computer', 'Listen to this computer\'s sound (Zoom calls)', mic) : '';
+  $('voiceMic').innerHTML = opt('', 'Computer\'s default microphone', mic) + computer + inputs.map((d, i) => opt(d.deviceId, d.label || `Microphone ${i + 1}`, mic)).join('');
   $('voiceBible').innerHTML = bibleVersions.filter((v) => v.kind !== 'paste').map((v) => opt(v.abbr, v.abbr, cfg.voiceBible || 'NASB1995')).join('');
 }
 

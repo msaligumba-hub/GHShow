@@ -82,6 +82,8 @@ Press **🎤 Voice** at the top of the window. When the speaker says a Bible ref
 - **Another version:** name it with the reference (*"John 3:16 in the King James"*) or ask afterwards (*"let's read that in the NLT"*). It applies to that passage; the next reference is back in the usual version.
   Names understood: King James, New King James, New American Standard, American Standard, NLT / New Living Translation, NIV, ESV, Berean, Passion, Ang Dating Biblia, Magandang Balita, *"in Tagalog"* (MBBTAG) and ASND.
   NKJV, NIV and ESV need to be set up under ⚙ Settings → Bibles; otherwise the verse shows in the usual version.
+- **Speaker on Zoom:** on the computer that plays the call, ⚙ **Settings → Voice command → Listen to → Listen to this computer's sound** (Windows). The speaker needs nothing installed.
+  It hears everything that computer plays, including through headphones, and not people in the room.
 - ⚙ **Settings → Voice command**: choose the microphone (a feed of the speaker's mic from the mixer works best) and the Bible version.
 - **Tagalog is not reliable yet.** Tagalog book names are often understood, but Tagalog and Spanish numbers (*"tatlumpu at tatlo"*, *"disiseis"*) are usually misheard.
 - **No microphone on the church computer?** Install GH Show on a laptop that has one (both on the same network). On the laptop, ⚙ **Settings → Voice command → Send to another GH Show**:
