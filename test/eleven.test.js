@@ -12,6 +12,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.ok(E.KEYTERMS.length <= 50 && E.KEYTERMS.every((t) => t.length <= 20), 'within ElevenLabs\' limits');
   assert.deepStrictEqual([...E.pcm16(new Float32Array([0, 1, -1, 2]))], [0, 0, 255, 127, 1, 128, 255, 127]);
 
+  const q = (l) => new URL(E.liveUrl('ws://x', l)).searchParams;
+  assert.deepStrictEqual([q().get('language_code'), q('en+fil').getAll('secondary_languages'), q('auto').get('language_code')], ['en', ['fil'], null]);
+
   const outline = B.getOutline(B.builtInDir('', false), 'KJV');
   const models = fs.mkdtempSync(path.join(os.tmpdir(), 'ghv-'));
   FILES.forEach((f) => fs.writeFileSync(path.join(models, f), ''));

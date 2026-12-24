@@ -231,6 +231,7 @@
     <label class="field">Speech engine<select id="voiceEngine"><option value="offline">Offline (free, on this computer)</option><option value="elevenlabs">ElevenLabs (online, paid)</option></select></label>
     <div id="elevenBox" hidden>
       <div class="msgrow"><input id="elevenKey" type="password" placeholder="ElevenLabs API key" autocomplete="off" aria-label="ElevenLabs API key"><button id="elevenSave">Save key</button></div>
+      <label class="field">The speaker talks in<select id="voiceLanguage"><option value="en">English (any accent)</option><option value="en+fil">English with some Tagalog</option><option value="auto">Let ElevenLabs decide</option></select></label>
       <p class="muted small">While 🎤 Voice is on, the sound it hears is sent to ElevenLabs and uses your account's credits. The key needs the <b>Speech to Text</b> permission. It is kept on this computer only. Without internet, GH Show uses the offline engine.</p>
       <p id="elevenMsg" class="small" aria-live="polite"></p>
     </div>

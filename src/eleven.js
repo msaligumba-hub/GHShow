@@ -17,9 +17,13 @@ const FINAL = {
   unaccepted_terms: 'ElevenLabs needs its terms accepted first: sign in at elevenlabs.io.',
 };
 
-function liveUrl(base) {
+// There is no accent setting; naming the language is what keeps accented English from being taken for another one.
+// 'en' English only, 'en+fil' English with some Tagalog, 'auto' let ElevenLabs decide.
+function liveUrl(base, language = 'en') {
   const q = new URLSearchParams({ model_id: 'scribe_v2_realtime', audio_format: 'pcm_16000', commit_strategy: 'vad', vad_silence_threshold_secs: '0.6' });
   for (const t of KEYTERMS) q.append('keyterms', t);
+  if (language !== 'auto') q.set('language_code', 'en');
+  if (language === 'en+fil') q.append('secondary_languages', 'fil');
   return `${base || URL_LIVE}?${q}`;
 }
 
@@ -30,7 +34,7 @@ function pcm16(samples) {
 }
 
 // onText({ text, partial }) as words arrive; onFail(message) when it can't go on. -> Promise of { audio, stop }
-function connect({ key, url, onText, onFail, retryWait = 1000 }) {
+function connect({ key, url, language, onText, onFail, retryWait = 1000 }) {
   let ws = null, stopped = false, ready = false, tries = 0, timer = null;
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -47,7 +51,7 @@ function connect({ key, url, onText, onFail, retryWait = 1000 }) {
     };
     const open = () => {
       ready = false;
-      const sock = ws = new WebSocket(liveUrl(url), { headers: { 'xi-api-key': key }, handshakeTimeout: 6000 });
+      const sock = ws = new WebSocket(liveUrl(url, language), { headers: { 'xi-api-key': key }, handshakeTimeout: 6000 });
       sock.on('message', (data) => {
         let m;
         try { m = JSON.parse(String(data)); } catch (e) { return; }

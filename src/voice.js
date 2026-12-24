@@ -24,13 +24,13 @@ function setupVoice({ utilityProcess, dir, outline, tell, engine = () => ({}), c
   // ElevenLabs when chosen; if it can't be used, the offline engine takes over and says why
   async function start() {
     stop();
-    const mine = run, { name, key } = engine();
+    const mine = run, { name, key, language } = engine();
     if (name !== 'elevenlabs') return offline();
     let why = 'Add the ElevenLabs API key in ⚙ Settings → Voice command.';
     if (key) {
       try {
         const link = await connect({
-          key,
+          key, language,
           // (its sentences carry no times: the clock is close enough to join two that follow each other)
           onText: ({ text, partial }) => { if (mine === run) heard({ text, partial, at: Date.now() / 1000 - 4, seconds: 4 }); },
           onFail: (message) => { if (mine !== run) return; online = null; tell({ note: `${message} Using the offline engine instead.` }); offline().catch((e) => tell({ error: e.message })); },

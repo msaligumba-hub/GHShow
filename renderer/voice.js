@@ -151,11 +151,13 @@ function drawEngine() {
   $('voiceEngine').value = cfg.voiceEngine || 'offline';
   $('elevenBox').hidden = $('voiceEngine').value !== 'elevenlabs';
   $('elevenKey').value = '';
+  $('voiceLanguage').value = cfg.voiceLanguage || 'en';
   $('elevenMsg').textContent = cfg.elevenKeySet ? 'A key is saved. Paste a new one to replace it.' : 'No key saved yet.';
 }
 // a change of engine or key takes hold at once
 async function voiceRestart() { if (voiceOn) { voiceStop(); await voiceStart(); } }
 $('voiceEngine').onchange = async () => { cfg = await window.gh.invoke('set-config', { voiceEngine: $('voiceEngine').value }); drawEngine(); await voiceRestart(); };
+$('voiceLanguage').onchange = async () => { cfg = await window.gh.invoke('set-config', { voiceLanguage: $('voiceLanguage').value }); await voiceRestart(); };
 $('elevenSave').onclick = async () => {
   const key = $('elevenKey').value.trim();
   if (!key) { $('elevenMsg').textContent = 'Paste the key first.'; return; }

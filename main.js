@@ -59,6 +59,7 @@ const DEFAULT_CONFIG = {
   voiceSendTo: '',          // voice laptop: the church computer that shows the verses ('' = show them here)
   voiceSendToken: '',
   voiceEngine: 'offline',   // 'offline' (Whisper on this computer) or 'elevenlabs' (online, paid)
+  voiceLanguage: 'en',      // ElevenLabs: 'en', 'en+fil' or 'auto'
   elevenKey: '',            // ElevenLabs API key; stays on this computer, never backed up
   // how words look on the projector (Settings → Text style)
   textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
@@ -516,7 +517,7 @@ function voiceEngine() {
     utilityProcess,
     dir: app.isPackaged ? path.join(process.resourcesPath, 'speech') : path.join(__dirname, 'assets', 'speech'),
     outline: () => voiceOutline || (voiceOutline = bible.getOutline(bibleDir(), 'KJV')),
-    engine: () => ({ name: config.voiceEngine, key: config.elevenKey }),
+    engine: () => ({ name: config.voiceEngine, key: config.elevenKey, language: config.voiceLanguage }),
     tell: (m) => tellOperator('voice', m),
   });
   return voice;

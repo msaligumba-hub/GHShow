@@ -85,6 +85,7 @@ Press **🎤 Voice** at the top of the window. When the speaker says a Bible ref
 - **Speaker on Zoom:** on the computer that plays the call, ⚙ **Settings → Voice command → Listen to → Listen to this computer's sound** (Windows). The speaker needs nothing installed.
   It hears everything that computer plays, including through headphones, and not people in the room.
 - **ElevenLabs (online, paid):** ⚙ **Settings → Voice command → Speech engine → ElevenLabs**, paste an API key with the **Speech to Text** permission and **Save key**.
+  **The speaker talks in** is English unless you change it; there is no accent setting.
   The sound is sent to ElevenLabs while 🎤 Voice is on. If it can't be reached, GH Show uses the offline engine. Set this on the computer that does the listening.
 - ⚙ **Settings → Voice command**: choose the microphone (a feed of the speaker's mic from the mixer works best) and the Bible version.
 - **Tagalog is not reliable yet.** Tagalog book names are often understood, but Tagalog and Spanish numbers (*"tatlumpu at tatlo"*, *"disiseis"*) are usually misheard.
