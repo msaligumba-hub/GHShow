@@ -227,7 +227,13 @@
   </section>
   <section>
     <h3>Voice command</h3>
-    <p class="muted">Press <b>🎤 Voice</b> at the top. When someone says a Bible reference with its chapter and verse ("John chapter 3 verse 16"), the verse goes on the screen. Say the reference in English: Tagalog numbers are often misheard. It works offline, and no sound is saved or sent anywhere.</p>
+    <p class="muted">Press <b>🎤 Voice</b> at the top. When someone says a Bible reference with its chapter and verse ("John chapter 3 verse 16"), the verse goes on the screen. Say the reference in English: Tagalog numbers are often misheard. GH Show saves no sound.</p>
+    <label class="field">Speech engine<select id="voiceEngine"><option value="offline">Offline (free, on this computer)</option><option value="elevenlabs">ElevenLabs (online, paid)</option></select></label>
+    <div id="elevenBox" hidden>
+      <div class="msgrow"><input id="elevenKey" type="password" placeholder="ElevenLabs API key" autocomplete="off" aria-label="ElevenLabs API key"><button id="elevenSave">Save key</button></div>
+      <p class="muted small">While 🎤 Voice is on, the sound it hears is sent to ElevenLabs and uses your account's credits. The key needs the <b>Speech to Text</b> permission. It is kept on this computer only. Without internet, GH Show uses the offline engine.</p>
+      <p id="elevenMsg" class="small" aria-live="polite"></p>
+    </div>
     <label class="field">Listen to<select id="voiceMic"></select></label>
     <p class="muted small">For a speaker on Zoom, choose <b>Listen to this computer's sound</b> on the computer that plays the call. It then hears the call, not people in the room.</p>
     <label class="field">Bible version<select id="voiceBible"></select></label>

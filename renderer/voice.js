@@ -1,6 +1,7 @@
 // GH Show — voice command: listens on the microphone and puts a spoken Bible reference on the screen.
 // Loaded after operator.js and uses its bibleItem, openSong, goLive and toast.
 'use strict';
+let voiceNote = '';   // why the offline engine is standing in for ElevenLabs
 let voiceOn = false, voiceMicNow = null, voiceLast = { ref: '', at: 0 };
 
 // what this computer is playing: a Zoom caller, heard without a virtual cable (Windows)
@@ -54,20 +55,21 @@ function voiceStop(why) {
 }
 
 async function voiceStart() {
-  voiceOn = true; voiceDraw('Starting…', 'warn');
+  voiceOn = true; voiceNote = ''; voiceDraw('Starting…', 'warn');
   let mic = null;
   try {
     mic = await voiceMicOpen();   // first, while the click still counts for Windows
     if (voiceOn) await window.gh.invoke('voice-start');
     if (!voiceOn) { mic.close(); window.gh.invoke('voice-stop'); return; }   // switched off while it was starting
     voiceMicNow = mic;
-    voiceDraw();
-    toast('Listening for Bible references.');
+    if (voiceNote) { voiceDraw('Listening offline, not ElevenLabs', 'warn'); toast(voiceNote, 9000); }
+    else { voiceDraw(); toast('Listening for Bible references.'); }
   } catch (e) { if (mic) mic.close(); if (voiceOn) voiceStop(errText(e)); }
 }
 
 window.gh.on('voice', async (m) => {
   if (m.error) { if (voiceOn) voiceStop(m.error); return; }
+  if (m.note) { voiceNote = m.note; voiceDraw('Listening offline, not ElevenLabs', 'warn'); toast(m.note, 9000); return; }
   if (!voiceOn) return;
   if (!m.ref && !m.version) { voiceDraw(`Heard: ${m.text}`); return; }
   const what = [m.ref, m.version].filter(Boolean).join(' in ');
@@ -145,7 +147,24 @@ $('voiceConnect').onclick = async () => {
 };
 $('voiceSendOff').onclick = async () => { cfg = await window.gh.invoke('voice-link', {}); drawVoiceLink(); };
 
+function drawEngine() {
+  $('voiceEngine').value = cfg.voiceEngine || 'offline';
+  $('elevenBox').hidden = $('voiceEngine').value !== 'elevenlabs';
+  $('elevenKey').value = '';
+  $('elevenMsg').textContent = cfg.elevenKeySet ? 'A key is saved. Paste a new one to replace it.' : 'No key saved yet.';
+}
+// a change of engine or key takes hold at once
+async function voiceRestart() { if (voiceOn) { voiceStop(); await voiceStart(); } }
+$('voiceEngine').onchange = async () => { cfg = await window.gh.invoke('set-config', { voiceEngine: $('voiceEngine').value }); drawEngine(); await voiceRestart(); };
+$('elevenSave').onclick = async () => {
+  const key = $('elevenKey').value.trim();
+  if (!key) { $('elevenMsg').textContent = 'Paste the key first.'; return; }
+  cfg = await window.gh.invoke('set-config', { elevenKey: key });
+  drawEngine(); await voiceRestart();
+};
+
 async function drawVoiceSettings() {
+  drawEngine();
   drawVoiceLink();
   const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
   const opt = (v, label, cur) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;

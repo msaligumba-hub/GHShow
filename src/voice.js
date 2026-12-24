@@ -4,18 +4,48 @@ const fs = require('fs');
 const path = require('path');
 const { findSpoken, findVersion } = require('./spoken');
 const bible = require('./bible');
+const eleven = require('./eleven');
 
 const FILES = ['encoder.int8.onnx', 'decoder.int8.onnx', 'tokens.txt', 'silero_vad.onnx'];
 
-function setupVoice({ utilityProcess, dir, outline, tell }) {
+function setupVoice({ utilityProcess, dir, outline, tell, engine = () => ({}), connect = eleven.connect }) {
+  let online = null, run = 0;      // online: the ElevenLabs connection, when that engine is chosen
   let child = null, last = null;   // last: the sentence before, for a reference said over a pause
   let shown = null;                // what this sentence has already brought up while it was still being said
   const place = (r) => `${r.book} ${r.chapter}:${r.from}`;
 
-  function stop() { if (child) { const c = child; child = null; c.kill(); } last = null; shown = null; }
+  function stop() {
+    run++;
+    if (online) { online.stop(); online = null; }
+    if (child) { const c = child; child = null; c.kill(); }
+    last = null; shown = null;
+  }
 
-  function start() {
+  // ElevenLabs when chosen; if it can't be used, the offline engine takes over and says why
+  async function start() {
     stop();
+    const mine = run, { name, key } = engine();
+    if (name !== 'elevenlabs') return offline();
+    let why = 'Add the ElevenLabs API key in ⚙ Settings → Voice command.';
+    if (key) {
+      try {
+        const link = await connect({
+          key,
+          // (its sentences carry no times: the clock is close enough to join two that follow each other)
+          onText: ({ text, partial }) => { if (mine === run) heard({ text, partial, at: Date.now() / 1000 - 4, seconds: 4 }); },
+          onFail: (message) => { if (mine !== run) return; online = null; tell({ note: `${message} Using the offline engine instead.` }); offline().catch((e) => tell({ error: e.message })); },
+        });
+        if (mine !== run) { link.stop(); return false; }
+        online = link;
+        return true;
+      } catch (e) { why = e.message; }
+    }
+    if (mine !== run) return false;
+    tell({ note: `${why} Using the offline engine instead.` });
+    return offline();
+  }
+
+  function offline() {
     const missing = FILES.filter((f) => !fs.existsSync(path.join(dir, f)));
     if (missing.length) return Promise.reject(new Error("The voice files aren't installed. Install GH Show again (developers: run npm run speech)."));
     return new Promise((resolve, reject) => {
@@ -81,7 +111,11 @@ function setupVoice({ utilityProcess, dir, outline, tell }) {
 
   return {
     start, stop,
-    audio(samples) { if (child && samples instanceof Float32Array) child.postMessage({ type: 'audio', samples }); },
+    audio(samples) {
+      if (!(samples instanceof Float32Array)) return;
+      if (online) online.audio(samples);
+      else if (child) child.postMessage({ type: 'audio', samples });
+    },
   };
 }
 

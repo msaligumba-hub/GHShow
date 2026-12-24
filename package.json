@@ -1,7 +1,7 @@
 {
   "name": "gh-show",
   "productName": "GH Show",
-  "version": "0.26.3",
+  "version": "0.27.0",
   "description": "Lyrics, Bible and slides projection for Greater Heights Christian Worship Center",
   "main": "main.js",
   "author": "Greater Heights Christian Worship Center",
@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/songs.test.js && node test/spoken.test.js && node test/voicelink.test.js",
+    "test": "node test/songs.test.js && node test/spoken.test.js && node test/voicelink.test.js && node test/eleven.test.js",
     "dist": "electron-builder --win nsis --publish never",
     "speech": "node scripts/get_speech.js"
   },
@@ -84,6 +84,7 @@
     "adm-zip": "^0.5.18",
     "electron-updater": "^6.8.11",
     "qrcode": "^1.5.4",
-    "sherpa-onnx-node": "^2.0.4"
+    "sherpa-onnx-node": "^2.0.4",
+    "ws": "^8.23.4"
   }
 }

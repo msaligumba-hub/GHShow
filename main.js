@@ -58,6 +58,8 @@ const DEFAULT_CONFIG = {
   voiceMic: '',             // what the voice command hears: '' = default microphone, 'computer' = the computer's own sound
   voiceSendTo: '',          // voice laptop: the church computer that shows the verses ('' = show them here)
   voiceSendToken: '',
+  voiceEngine: 'offline',   // 'offline' (Whisper on this computer) or 'elevenlabs' (online, paid)
+  elevenKey: '',            // ElevenLabs API key; stays on this computer, never backed up
   // how words look on the projector (Settings → Text style)
   textStyle: { tpl: 'Classic', size: 'L', weight: 'Bold', font: 'Inter', pos: 'Center', eff: 'Shadow', color: '#ffffff', caps: false },
   bibleStyle: { tpl: 'Scripture', size: 'S', weight: 'Regular', font: 'Merriweather', pos: 'Center', eff: 'Shadow', color: '#fff1c9', caps: false },
@@ -236,7 +238,7 @@ function readSession() { return sessionCache; }
 
 /* ---------------- IPC ---------------- */
 
-function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; delete c.token; delete c.voiceSendToken; delete c.apiBibleKey; delete c.deviceId; c.devices = (config.devices || []).map(({ token, ...d }) => d); return c; }
+function publicConfig() { const c = { ...config }; c.signedIn = !!config.token; c.apiBibleKeySet = !!config.apiBibleKey; c.elevenKeySet = !!config.elevenKey; delete c.token; delete c.voiceSendToken; delete c.elevenKey; delete c.apiBibleKey; delete c.deviceId; c.devices = (config.devices || []).map(({ token, ...d }) => d); return c; }
 
 ipcMain.handle('init', () => {
   const prev = store.read('session.json', null);
@@ -270,7 +272,7 @@ ipcMain.on('show', (e, payload) => {
 ipcMain.handle('set-config', (e, patch) => {
   const screensChanged = ['projectorDisplay', 'stageDisplay', 'outputsAsWindows', 'outputsOff'].some((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(config[k]));
   config = { ...config, ...patch };
-  delete config.signedIn; delete config.apiBibleKeySet;
+  delete config.signedIn; delete config.apiBibleKeySet; delete config.elevenKeySet;
   saveConfig();
   if (screensChanged) placeOutputs();
   return publicConfig();
@@ -378,7 +380,7 @@ ipcMain.handle('backup-restore', async (e, { id, fromFile }) => {
   fs.writeFileSync(path.join(store.backupDir, `before-restore-${stamp}.json`), JSON.stringify(now));
   library = { ...snap.library };
   if (snap.extras && snap.extras.images) media.restoreImages(snap.extras.images);
-  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, outputsOff: config.outputsOff, phonePin: config.phonePin, devices: config.devices, deviceId: config.deviceId, firebase: config.firebase, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, voiceSendTo: config.voiceSendTo, voiceSendToken: config.voiceSendToken, lastBackup: config.lastBackup };
+  const keep = { token: config.token, me: config.me, projectorDisplay: config.projectorDisplay, stageDisplay: config.stageDisplay, outputsAsWindows: config.outputsAsWindows, outputsOff: config.outputsOff, phonePin: config.phonePin, devices: config.devices, deviceId: config.deviceId, firebase: config.firebase, songbookUrl: config.songbookUrl, apiBibleKey: config.apiBibleKey, voiceSendTo: config.voiceSendTo, voiceSendToken: config.voiceSendToken, elevenKey: config.elevenKey, lastBackup: config.lastBackup };
   config = { ...DEFAULT_CONFIG, ...snap.config, ...keep };
   sizeBibleStyle();
   store.write('library.json', library); saveConfig();
@@ -514,6 +516,7 @@ function voiceEngine() {
     utilityProcess,
     dir: app.isPackaged ? path.join(process.resourcesPath, 'speech') : path.join(__dirname, 'assets', 'speech'),
     outline: () => voiceOutline || (voiceOutline = bible.getOutline(bibleDir(), 'KJV')),
+    engine: () => ({ name: config.voiceEngine, key: config.elevenKey }),
     tell: (m) => tellOperator('voice', m),
   });
   return voice;
