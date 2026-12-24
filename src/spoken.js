@@ -46,6 +46,8 @@ function words(text) {
     .replace(/\b(labing)[\s-]+(isa|apat|anim|walo)\b/g, '$1$2')
     .replace(/\b(disi)[\s,-]+(seis|sais|says|siete|syete|otso|ocho|nuwebe|nwebe)\b/g, '$1$2')
     .replace(/\btaga-/g, 'taga ')
+    // run together by the engine: "Sacharyachapter", "Judeverse" ("universe" and the like stay whole)
+    .replace(/([a-z]{3,})(chapter)\b/g, '$1 $2').replace(/\b(jude|daya)(verse)\b/g, '$1 $2')
     .match(/\d+(?:st|nd|rd)\b|\d+|[a-z]+(?:-[a-z]+)?|:|-/g) || [];
 }
 
@@ -115,6 +117,70 @@ function numbers(w, i, book, outline) {
   return { book, chapter, from, to: from === null ? null : Math.min(to || from, verses), end: j };
 }
 
+/* ---------- names the engine gets wrong ("Nemaia", "Safaina", "File in") ---------- */
+
+// how a name sounds, roughly: spelling differences that don't change the sound are removed
+const sound = (s) => s.replace(/ph/g, 'f').replace(/ck|c|q/g, 'k').replace(/z/g, 's').replace(/y/g, 'i').replace(/(?!^)h/g, '').replace(/(.)\1+/g, '$1');
+function distance(a, b) {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+// words that come before "chapter" in ordinary speech and are never a book
+const NOT_A_BOOK = new Set('said says series again closing opening introduction conclusion generation generations relation relations celebration revolution limitation resolution collection connection correction direction question situation salvation sanctification justification a the this that same next last first second third one in of on at to and or our your read open from with me us is it for his her my go see look now then here there every each which what new old'.split(' '));
+// Only the unusual names are guessed. Short, everyday-sounding ones (Ruth, Mark, Amos, Titus, James, Esther) are not:
+// "truth", "mercy", "among", "title" or "sisters" would turn into them.
+const GUESSED = new Set(('deuteronomy|nehemiah|ecclesiastes|isaiah|jeremiah|lamentations|ezekiel|obadiah|nahum|habakkuk|zephaniah|haggai|zechariah|malachi|'
+  + 'philemon|leviticus|1 chronicles|2 chronicles|1 corinthians|2 corinthians|galatians|ephesians|philippians|colossians|1 thessalonians|2 thessalonians|revelation').split('|'));
+const SOUNDS = NAMES.map((list, i) => {
+  const en = list.split('|')[0];
+  const n = /^[1-3] /.test(en) ? +en[0] : 0;
+  return { i, n, guessed: GUESSED.has(en), key: sound(en.replace(/^[1-3] /, '').replace(/ /g, '')) };
+});
+// short names the engine mangles too far to match by sound (as it wrote them in testing)
+const HEARD_AS = { nuham: 'nahum', filein: 'philemon', fileman: 'philemon', filemen: 'philemon', ubaidaia: 'obadiah', ubaidaya: 'obadiah', obeidaia: 'obadiah', shol: 'joel' };
+// the book that sounds most like these words, when one is clearly closest
+function soundsLike(text, numbered, least) {
+  const known = HEARD_AS[text];
+  if (known && !numbered) return { i: BOOK_OF.get(known), s: 1 };
+  const key = sound(text);
+  if (key.length < 4) return null;
+  const scores = SOUNDS.filter((b) => b.n === numbered && b.key[0] === key[0]).map((b) => ({ i: b.i, s: 1 - distance(key, b.key) / Math.max(key.length, b.key.length) })).sort((x, y) => y.s - x.s);
+  const [a, b] = scores;
+  return a && a.s >= least && (!b || a.s - b.s >= 0.08) && SOUNDS[a.i].guessed ? a : null;
+}
+// Only for a reference said in full, "… chapter 1 verse 2" (or "… verse 2" for a book of one chapter):
+// that is what makes it safe to guess the name.
+function guess(w, outlineOf) {
+  let found = null;
+  for (let at = 1; at < w.length; at++) {
+    const full = CHAPTER.has(w[at]);
+    if (!full && !VERSE.has(w[at])) continue;
+    let best = null;
+    for (let len = 1; len <= 3 && len <= at; len++) {
+      const part = w.slice(at - len, at);
+      const joined = part.join('').replace(/-/g, '');
+      // ("File in" ends in an everyday word, but is a name the engine is known to write)
+      if (part.some((x) => !/^[a-z-]+$/.test(x)) || (len > 1 && ORDINAL[part[0]])) break;
+      if (NOT_A_BOOK.has(part[part.length - 1]) && !HEARD_AS[joined]) continue;
+      const before = w[at - len - 1];
+      const numbered = ORDINAL[before] || (/^[1-3]$/.test(before || '') ? +before : 0);
+      const hit = soundsLike(joined, numbered, full ? 0.55 : 0.65);
+      if (hit && (!best || hit.s > best.s)) best = { ...hit, start: at - len };
+    }
+    if (!best) continue;
+    const outline = outlineOf(best.i) || [];
+    if (!full && outline.length !== 1) continue;
+    const r = numbers(w, at, best.i, outline);
+    if (r && r.from !== null && (!full || w.slice(at, r.end).some((x) => VERSE.has(x)))) found = { ...r, start: best.start, after: w.length - r.end };
+  }
+  return found;
+}
+
 // text heard -> the last reference in it, or null. outlineOf(bookIndex) gives the verses in each chapter.
 function findSpoken(text, outlineOf) {
   const w = words(text);
@@ -133,7 +199,7 @@ function findSpoken(text, outlineOf) {
       break;
     }
   }
-  return found;
+  return found || guess(w, outlineOf);
 }
 
 // a Bible version asked for by name. Longer names come first ("New King James" before "King James").

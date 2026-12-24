@@ -44,6 +44,18 @@ const no = [
   'Kumusta kayong lahat',
   'Acts 2 things happened',
 ];
+// names the engine got wrong, as it wrote them
+for (const [said, want] of [
+  ['Nemaia Chapter 1 verse 2.', 'Nehemiah 1:2'], ['Safaina Chapter 1 verse 2', 'Zephaniah 1:2'], ['Haguey Chapter 1 vs 2', 'Haggai 1:2'],
+  ['Sacharyachapter 1 verse 2.', 'Zechariah 1:2'], ['Nuham Chapter 1 verse 2', 'Nahum 1:2'], ['turn with me to limitations chapter 3 verse 22', 'Lamentations 3:22'],
+  ['File in verse 2.', 'Philemon 1:2'], ['Judeverse 2', 'Jude 1:2'], ['Habakukku chapter 2 verse 4', 'Habakkuk 2:4'], ['First Korintians chapter 13 verse 4', '1 Corinthians 13:4'],
+]) assert.strictEqual(hear(said), want, said);
+// and nothing guessed from ordinary talk
+for (const said of [
+  'we are in chapter 3 verse 4', 'look at this chapter 2 verse 1', 'the same chapter 5 verse 6', 'turn to chapter 3 verse 16', 'in our last chapter 1 verse 2',
+  'read along at verse 2', 'the universe verse 2', 'my favorite chapter 1 verse 2', 'another chapter 2 verse 3', 'please open your Bible chapter 3 verse 3',
+  'the whole chapter 4 verse 2', 'as he said chapter 1 verse 2', 'and again chapter 1 verse 2', 'sisters chapter 1 verse 2', 'the closing chapter 1 verse 2', 'today we study chapter 2 verse 5', 'Nemaia chapter 1', 'brothers and sisters chapter 1 verse 2', 'the closing verse 3',
+]) assert.strictEqual(hear(said), null, said);
 for (const [said, want] of yes) assert.strictEqual(hear(said), want, said);
 for (const said of no) assert.strictEqual(hear(said), null, said);
 // mid-sentence: nothing until the speaker is two words past the reference

@@ -89,6 +89,7 @@ Press **🎤 Voice** at the top of the window. When the speaker says a Bible ref
 - **No microphone on the church computer?** Install GH Show on a laptop that has one (both on the same network). On the laptop, ⚙ **Settings → Voice command → Send to another GH Show**:
   type the church computer's address and PIN (on the church computer: **📡 OBS and phones → Connect OBS and phones**, with *Let new phones connect* on). Press **🎤 Voice** on the laptop;
   the church computer shows the verses in its own voice Bible version. If the church computer's address changes, connect again. The Bible version is chosen on the church computer.
+- A book name the engine gets wrong is matched to the closest book, but only when **chapter** and **verse** are both said ("Zephaniah chapter 1 verse 2"). Saying it that way is the most reliable.
 - It checks every couple of seconds while someone is still talking, so it doesn't wait for a pause. Mid-sentence it acts once two more words follow the reference.
 - It only listens while the button is on, and it is off each time GH Show starts. It works offline; no sound is saved or sent anywhere.
 - A chapter on its own ("Genesis chapter 1") is opened but not shown. While **Stop presenting**, a video, or the countdown is up, the verse is opened and not shown.
