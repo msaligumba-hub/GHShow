@@ -228,7 +228,7 @@ function send() {
   const obsOn = !!sl && !sl.doc && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
   const broadcast = { on: obsOn, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, message: qmsg && qmsg.obs ? qmsg : null, style: obs };
   if (vs) Object.assign(broadcast, { on: true, lines: vs.lines || [], bible: vs.bible, slide: null });
-  drawObsMini(broadcast);
+  drawObsMini(cv && !vs && canvaObs && canvaObs.seq === liveMedia.seq ? canvaObs.broadcast : broadcast);
   if (!practice) window.gh.show({ projector, stage, broadcast, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
   drawChips();
@@ -311,6 +311,9 @@ function drawPreview(el, p) {
   else t.innerHTML = p.mode === 'lyrics' ? (p.lines || []).map((l) => `<span>${esc(l)}</span>`).join('') : '';
   t.classList.toggle('bible', !!(p.mode === 'lyrics' && p.bible));
 }
+// the words of a live Canva page are read by the main process, which tells the small preview here
+let canvaObs = null;
+window.gh.on('obs-preview', (p) => { canvaObs = p; if (mode === 'media' && liveMedia && liveMedia.seq === p.seq && !over) drawObsMini(p.broadcast); });
 // the OBS lower third, small, beside Next (same look as the OBS link)
 function drawObsMini(p) {
   const st = { ...OB_DEF, ...(p.style || {}) }, band = $('pvObsBand'), box = $('pvObs');

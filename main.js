@@ -21,6 +21,7 @@ const crypto = require('crypto');
 const { Media } = require('./src/media');
 const { ShowServer } = require('./src/server');
 const { LeaderFollow } = require('./src/leader');
+const { READ, tidy, withCanva } = require('./src/canvatext');
 const { setupUpdates } = require('./src/updater');
 const QRCode = require('qrcode');
 
@@ -147,6 +148,11 @@ function makeOutput(role, display) {
     if (lastShow[role]) w.webContents.send('show', lastShow[role]);
   });
   w.on('closed', () => { if (outputs[role] === w) outputs[role] = null; });
+  // Canva's own toolbar (page number, arrows, zoom) is kept off the screen. It is only made see-through,
+  // so Next and Back can still press its buttons.
+  w.webContents.on('did-frame-finish-load', () => {
+    for (const f of w.webContents.mainFrame.framesInSubtree.filter(isCanvaFrame)) f.executeJavaScript(HIDE_CANVA_BAR).catch(() => {});
+  });
   return w;
 }
 
@@ -265,7 +271,8 @@ ipcMain.on('show', (e, payload) => {
     lastShow[role] = payload[role];
     const w = role === 'broadcast' ? null : outputs[role];
     if (w && !w.isDestroyed()) w.webContents.send('show', payload[role]);
-    if (server) server.show(role, payload[role]);
+    // the lower third keeps the live Canva page's words when something else (a quick message) is sent
+    if (server) server.show(role, role === 'broadcast' ? withCanva(payload[role], lastShow.projector, canvaTextFor(lastShow.projector)) : payload[role]);
   }
   if (payload.position) { sessionCache.position = payload.position; saveSession({ position: payload.position }); }
 });
@@ -812,6 +819,11 @@ const CANVA_STEP = (dir) => `(function () {
   try { window.focus(); if (document.body) { document.body.tabIndex = -1; document.body.focus(); } } catch (e) {}
   return 'focus';
 })()`;
+const HIDE_CANVA_BAR = `(function () {
+  var s = document.createElement('style');
+  s.textContent = 'footer { opacity: 0 !important; pointer-events: none !important; }';
+  document.documentElement.appendChild(s);
+})()`;
 const isCanvaFrame = (f) => { try { return /(^|\.)canva\.com$/i.test(new URL(f.url).hostname) || !!(process.env.GHSHOW_CANVA_TEST && new URL(f.url).port === process.env.GHSHOW_CANVA_TEST); } catch (x) { return false; } };
 ipcMain.handle('canva-step', async (e, { dir, times = 1 }) => {
   let r = { done: false };
@@ -849,6 +861,31 @@ async function canvaStepOnce(dir) {
   }
   return { done: true, how };
 }
+
+// The OBS lower third follows the live Canva design: its words are read from the projector's copy, so
+// Next, Back, clicks and the phone remote are all followed
+let canvaRead = { seq: null, lines: [] };
+const canvaTextFor = (p) => (p && p.media && p.media.seq === canvaRead.seq ? canvaRead.lines : []);
+let canvaReading = false;
+async function readCanvaText() {
+  const p = lastShow.projector, w = outputs.projector;
+  if (canvaReading || !server || !lastShow.broadcast || !p || p.mode !== 'media' || !p.media || p.media.type !== 'canva' || !w || w.isDestroyed()) return;
+  canvaReading = true;
+  try {
+    let lines = [];
+    for (const f of w.webContents.mainFrame.framesInSubtree.filter(isCanvaFrame)) {
+      try { lines = tidy(await f.executeJavaScript(READ)); } catch (x) { /* the frame is still loading */ }
+      if (lines.length) break;
+    }
+    const now = lastShow.projector;   // it may have changed while reading
+    if (!now || !now.media || now.media.seq !== p.media.seq || JSON.stringify(lines) === JSON.stringify(canvaTextFor(now))) return;
+    canvaRead = { seq: p.media.seq, lines };
+    const out = withCanva(lastShow.broadcast, now, lines);
+    server.show('broadcast', out);
+    tellOperator('obs-preview', { seq: p.media.seq, broadcast: out });   // the operator's small OBS preview shows the same words
+  } finally { canvaReading = false; }
+}
+setInterval(() => readCanvaText().catch((e) => console.log('[canva]', e.message)), 700);
 
 // The operator's view of every page of a Canva design: a hidden window opens the design, steps through it
 // with the arrow key and keeps a small picture of each page. Pages that stop changing mean the end.
