@@ -67,7 +67,7 @@ function docItem(x) {
   const n = (x.pages || []).length, word = x.src === 'PowerPoint' ? 'slide' : 'page';
   return {
     id: `doc|${x.id}`, kind: 'doc', title: x.name, sub: `${x.src || 'File'} · ${n} ${word}${n === 1 ? '' : 's'}`, entry: { t: 'doc', id: x.id },
-    slides: (x.pages || []).map((p, i) => ({ part: x.name, label: `${word[0].toUpperCase() + word.slice(1)} ${i + 1}`, first: i === 0, key: '', lines: [], rows: [], doc: { url: p.url, n: i + 1, of: n, w: p.w, h: p.h } })),
+    slides: (x.pages || []).map((p, i) => ({ part: x.name, label: `${word[0].toUpperCase() + word.slice(1)} ${i + 1}`, first: i === 0, key: '', lines: [], rows: [], doc: { url: p.url, n: i + 1, of: n, w: p.w, h: p.h, ppt: x.ppt && x.source ? x.id : undefined } })),
   };
 }
 function setIds() { return setEntries().filter((e) => e.kind === 'song').map((e) => e.id); }
@@ -228,7 +228,7 @@ function send() {
   const obsOn = !!sl && !sl.doc && !stopped && (pm === 'lyrics' || (obs.keepOnBlack !== false && (pm === 'black' || pm === 'logo')));
   const broadcast = { on: obsOn, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, message: qmsg && qmsg.obs ? qmsg : null, style: obs };
   if (vs) Object.assign(broadcast, { on: true, lines: vs.lines || [], bible: vs.bible, slide: null });
-  drawObsMini(cv && !vs && canvaObs && canvaObs.seq === liveMedia.seq ? canvaObs.broadcast : broadcast);
+  drawObsMini(!vs && wordsObs && wordsObs.key === obsKey() ? wordsObs.broadcast : broadcast);
   if (!practice) window.gh.show({ projector, stage, broadcast, position: { songId: liveSong && liveSong.id, title: liveSong && liveSong.title, idx: liveIdx, label: sl && sl.label, serviceId } });
   drawNext();
   drawChips();
@@ -311,9 +311,15 @@ function drawPreview(el, p) {
   else t.innerHTML = p.mode === 'lyrics' ? (p.lines || []).map((l) => `<span>${esc(l)}</span>`).join('') : '';
   t.classList.toggle('bible', !!(p.mode === 'lyrics' && p.bible));
 }
-// the words of a live Canva page are read by the main process, which tells the small preview here
-let canvaObs = null;
-window.gh.on('obs-preview', (p) => { canvaObs = p; if (mode === 'media' && liveMedia && liveMedia.seq === p.seq && !over) drawObsMini(p.broadcast); });
+// the words of a live Canva page or PowerPoint slide are read by the main process, which tells the small preview here
+let wordsObs = null;
+function obsKey() {
+  if (mode === 'media') return liveMedia && liveMedia.type === 'canva' ? liveMedia.seq : null;
+  const d = mode === 'lyrics' && liveSlides[liveIdx] && liveSlides[liveIdx].doc;
+  return d && d.ppt ? `ppt:${d.ppt}:${d.n}` : null;
+}
+window.gh.on('obs-preview', (p) => { wordsObs = p; if (p.key === obsKey() && !over) drawObsMini(p.broadcast); });
+window.gh.on('ppt-error', (e) => toast(`PowerPoint: ${e} The still picture is showing instead.`, 9000));
 // the OBS lower third, small, beside Next (same look as the OBS link)
 function drawObsMini(p) {
   const st = { ...OB_DEF, ...(p.style || {}) }, band = $('pvObsBand'), box = $('pvObs');
@@ -375,6 +381,7 @@ function next() {
   if (song && song !== liveSong) return goLive(Math.max(0, slides.findIndex((x) => !x.skip)));
   if (!liveSong) { if (song) goLive(0); return; }
   if (mode === 'clear') { mode = 'lyrics'; send(); return; }
+  if (pptLive()) return pptStep(1);
   const ni = nextIdx(liveIdx, 1);
   if (ni < liveSlides.length) goLive(ni);
   else nextSong();
@@ -384,9 +391,24 @@ function prev() {
   if (over) { stepOver(-1); return; }
   if (mode === 'media' && liveMedia && liveMedia.type === 'canva') { canvaStep(-1); return; }
   if (!liveSong) { if (song) goLive(0); return; }
+  if (pptLive()) return pptStep(-1);
   const pi = nextIdx(liveIdx, -1);
   if (pi >= 0) goLive(pi);
   else nextSong(-1, true);   // from the first part, back to the end of the previous song
+}
+// a PowerPoint playing on the projector takes Next and Back itself, until it runs out of slides
+const pptLive = () => !stopped && mode === 'lyrics' && !!(liveSlides[liveIdx] && liveSlides[liveIdx].doc && liveSlides[liveIdx].doc.ppt);
+let pptBusy = false;
+async function pptStep(d) {
+  if (pptBusy) return;
+  pptBusy = true;
+  try {
+    const r = practice ? null : await window.gh.invoke('ppt-step', { dir: d });
+    if (!pptLive()) return;
+    if (r && r.n && !r.end) { if (liveIdx !== r.n - 1) goLive(r.n - 1, liveSong); return; }
+    const i = nextIdx(liveIdx, d);
+    if (i >= 0 && i < liveSlides.length) goLive(i, liveSong); else await (d > 0 ? nextSong() : nextSong(-1, true));
+  } finally { pptBusy = false; }
 }
 // the set-list item we are on: the live one if it is in this set list, otherwise the one open
 function setPos(list) {
@@ -1723,6 +1745,7 @@ function showMenu(x, at, fromQueue) {
     + (fromQueue && qi > 0 ? '<button data-a="ql">Move earlier in the queue</button>' : '')
     + (fromQueue && qi >= 0 && qi < queueIds().length - 1 ? '<button data-a="qr">Move later in the queue</button>' : '')
     + (x.type === 'doc' ? '<button data-a="set">Add to this service\'s set list</button>' : '')
+    + (x.type === 'doc' && x.src === 'PowerPoint' ? `<button data-a="ppt">${x.ppt ? '✓ Plays in PowerPoint' : 'Play in PowerPoint (keeps effects)'}</button>` : '')
     + (x.type === 'canva' ? '<button data-a="cvpages">Show its pages</button><button data-a="cvedit">Edit in Canva ↗</button>' : '')
     + (still ? `<button data-a="bg">${bgId() === x.id ? '✓ The background now' : 'Use as background'}</button>` : '')
     + (still ? `<button data-a="stop">${isStop ? '✓ Shown after Stop presenting' : 'Show after Stop presenting'}</button>` : '')
@@ -1735,6 +1758,13 @@ function showMenu(x, at, fromQueue) {
     if (a === 'q') toggleQueue(x.id);
     if (a === 'ql' || a === 'qr') { const q = queueIds().slice(), j = qi + (a === 'ql' ? -1 : 1); [q[qi], q[j]] = [q[j], q[qi]]; saveQueue(q); }
     if (a === 'set') addToService({ t: 'doc', id: x.id });
+    if (a === 'ppt') {
+      if (!x.source) { toast(`Remove "${x.name}" and add the file again, then choose Play in PowerPoint.`, 9000); return; }
+      mediaLib = await window.gh.invoke('media-update', { id: x.id, patch: { ppt: !x.ppt } });
+      if (song && song.id === `doc|${x.id}`) openSong(docItem(docById(x.id)));
+      drawFiles(); drawQueue();
+      toast(x.ppt ? `"${x.name}" shows as still pictures.` : `"${x.name}" now plays in PowerPoint. Click a slide to show it.`);
+    }
     if (a === 'cvpages') openCanva(x);
     if (a === 'cvedit') canvaEdit(x);
     if (a === 'bg' && bgId() !== x.id) setBackground(x);

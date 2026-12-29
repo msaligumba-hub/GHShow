@@ -22,6 +22,7 @@ const { Media } = require('./src/media');
 const { ShowServer } = require('./src/server');
 const { LeaderFollow } = require('./src/leader');
 const { READ, tidy, withCanva } = require('./src/canvatext');
+const { PptShow, pptWant } = require('./src/pptshow');
 const { setupUpdates } = require('./src/updater');
 const QRCode = require('qrcode');
 
@@ -272,8 +273,9 @@ ipcMain.on('show', (e, payload) => {
     const w = role === 'broadcast' ? null : outputs[role];
     if (w && !w.isDestroyed()) w.webContents.send('show', payload[role]);
     // the lower third keeps the live Canva page's words when something else (a quick message) is sent
-    if (server) server.show(role, role === 'broadcast' ? withCanva(payload[role], lastShow.projector, canvaTextFor(lastShow.projector)) : payload[role]);
+    if (server) server.show(role, role === 'broadcast' ? withCanva(payload[role], lastShow.projector, wordsFor(lastShow.projector)) : payload[role]);
   }
+  if (payload.projector) syncPpt(payload.projector, !!(payload.stage && payload.stage.stopped)).catch((e) => console.log('[ppt]', e.message));
   if (payload.position) { sessionCache.position = payload.position; saveSession({ position: payload.position }); }
 });
 
@@ -764,7 +766,10 @@ async function addDocFile(file) {
   try {
     const r = await docs.convert(file, out, (f, o) => renderPdf(f, o, tell), (...a) => console.log('[docs]', ...a));
     if (!r.pages.length) throw new Error('No slides or pages were found in this file.');
-    return media.addDoc({ id, name: path.basename(file).replace(/\.[^.]+$/, ''), src: docs.LABEL[docs.kindOf(file)], via: r.via, pages: r.pages });
+    // a copy of a PowerPoint file is kept, so it can also be played in PowerPoint with its effects
+    let source = '';
+    if (docs.kindOf(file) === 'slides') { source = 'source' + path.extname(file).toLowerCase(); fs.copyFileSync(file, path.join(out, source)); }
+    return media.addDoc({ id, name: path.basename(file).replace(/\.[^.]+$/, ''), src: docs.LABEL[docs.kindOf(file)], via: r.via, pages: r.pages, source });
   } catch (e) {
     try { fs.rmSync(out, { recursive: true, force: true }); } catch (x) { /* in use */ }
     throw e;
@@ -882,10 +887,60 @@ async function readCanvaText() {
     canvaRead = { seq: p.media.seq, lines };
     const out = withCanva(lastShow.broadcast, now, lines);
     server.show('broadcast', out);
-    tellOperator('obs-preview', { seq: p.media.seq, broadcast: out });   // the operator's small OBS preview shows the same words
+    tellOperator('obs-preview', { key: p.media.seq, broadcast: out });   // the operator's small OBS preview shows the same words
   } finally { canvaReading = false; }
 }
 setInterval(() => readCanvaText().catch((e) => console.log('[canva]', e.message)), 700);
+
+// A PowerPoint file set to "Play in PowerPoint" is shown by PowerPoint itself, over the projector screen
+const ppt = new PptShow((...a) => console.log(...a));
+let pptOnScreen = false, pptWasOnTop = false, pptRead = { key: '', lines: [] };
+// PowerPoint is no longer on the projector: GH Show's window goes back on top
+function pptAside() {
+  const w = outputs.projector;
+  if (pptWasOnTop && w && !w.isDestroyed()) { w.setAlwaysOnTop(true, 'screen-saver'); w.moveTop(); }
+  pptOnScreen = pptWasOnTop = false;
+}
+const pptKey = (p) => { const w = pptWant(p); return w ? `ppt:${w.id}:${w.n}` : ''; };
+// the words for the OBS lower third of whatever is live: a Canva page or a PowerPoint slide
+const wordsFor = (p) => (pptKey(p) && pptKey(p) === pptRead.key ? pptRead.lines : canvaTextFor(p));
+async function syncPpt(projector, stopped) {
+  const want = pptWant(projector), w = outputs.projector;
+  const item = want && media.data().items.find((x) => x.id === want.id && x.source);
+  if (!item || !w || w.isDestroyed() || process.platform !== 'win32') {
+    // one command only, sent at once: a second one could arrive after the next 'show' and undo it
+    const was = pptOnScreen;
+    if (was) pptAside();
+    if (stopped) await ppt.send({ cmd: 'close' });
+    else if (was) await ppt.send({ cmd: 'hide' });
+    return;
+  }
+  pptOnScreen = true;
+  // the full-screen projector window stays on top of everything: it has to step aside, or it covers PowerPoint
+  if (w.isAlwaysOnTop()) { pptWasOnTop = true; w.setAlwaysOnTop(false); }
+  const b = screen.dipToScreenRect(w, w.getContentBounds());
+  const key = pptKey(projector);
+  const r = await ppt.send({ cmd: 'show', file: path.join(media.dir, item.source), n: want.n, x: b.x, y: b.y, w: b.width, h: b.height,
+    under: String(w.getNativeWindowHandle().readBigUInt64LE()) });
+  if (r.error) { pptAside(); console.log('[ppt]', r.error); tellOperator('ppt-error', r.error); return; }
+  pptWords(key, r.text);
+}
+// puts the slide's words on the lower third, unless something else went live meanwhile
+function pptWords(key, text) {
+  if (!key || pptKey(lastShow.projector) !== key || !lastShow.broadcast) return;
+  pptRead = { key, lines: tidy(text) };
+  const out = withCanva(lastShow.broadcast, lastShow.projector, pptRead.lines);
+  if (server) server.show('broadcast', out);
+  tellOperator('obs-preview', { key, broadcast: out });
+}
+// Next and Back go to PowerPoint first, so animations that wait for a click are played one by one
+ipcMain.handle('ppt-step', async (e, { dir }) => {
+  const r = await ppt.send({ cmd: dir > 0 ? 'next' : 'prev' });
+  // a click inside a slide changes its words without the page changing
+  const w = pptWant(lastShow.projector);
+  if (w && !r.error && r.n === w.n) pptWords(pptKey(lastShow.projector), r.text);
+  return r;
+});
 
 // The operator's view of every page of a Canva design: a hidden window opens the design, steps through it
 // with the arrow key and keeps a small picture of each page. Pages that stop changing mean the end.
@@ -1090,10 +1145,11 @@ app.whenReady().then(() => {
 
 app.on('second-instance', () => { if (operator) { if (operator.isMinimized()) operator.restore(); operator.focus(); } });
 
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
   if (voice) voice.stop();
   if (server) server.stop();
   if (leader) leader.stop();
+  if (ppt.proc) { e.preventDefault(); ppt.stop().then(() => app.quit()); }   // let it close PowerPoint first
   try { store.write('session.json', { ...sessionCache, cleanExit: true, at: Date.now() }); } catch (e) { /* ignore */ }
 });
 

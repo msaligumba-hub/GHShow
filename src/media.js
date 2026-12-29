@@ -50,9 +50,9 @@ class Media {
     this.saveLib(); return this.list();
   }
   newDocId() { return 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
-  addDoc({ id, name, src, via, pages }) {
+  addDoc({ id, name, src, via, pages, source }) {
     const m = this.data();
-    const item = { id, type: 'doc', name: cleanName(name) || 'File', src, via, folder: '', pages: pages.map((p) => ({ file: `docs/${id}/${p.name}`, w: p.w, h: p.h })), added: Date.now() };
+    const item = { id, type: 'doc', name: cleanName(name) || 'File', src, via, folder: '', ...(source ? { source: `docs/${id}/${source}` } : {}), pages: pages.map((p) => ({ file: `docs/${id}/${p.name}`, w: p.w, h: p.h })), added: Date.now() };
     m.items.push(item); this.saveLib();
     return { ...this.list(), added: [this.withUrls(item)] };
   }
@@ -107,6 +107,7 @@ class Media {
     const m = this.data(); const x = m.items.find((i) => i.id === id);
     if (!x) throw new Error('That file is gone.');
     if (patch.folder !== undefined) { if (!m.folders.includes(patch.folder)) m.folders.push(patch.folder); x.folder = patch.folder; }
+    if (patch.ppt !== undefined) x.ppt = !!patch.ppt;
     if (patch.name !== undefined) x.name = cleanName(patch.name) || x.name;
     if (patch.sound !== undefined) x.sound = !!patch.sound;
     if (patch.duration !== undefined) x.duration = +patch.duration || 0;

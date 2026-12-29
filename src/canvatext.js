@@ -28,9 +28,10 @@ function tidy(lines) {
   return out;
 }
 
-// the lower third payload with the Canva words in it, or unchanged when they shouldn't show
+// the lower third payload with a live Canva page's or PowerPoint slide's words in it, or unchanged when they shouldn't show
 function withCanva(broadcast, projector, lines) {
-  const live = projector && projector.mode === 'media' && projector.media && projector.media.type === 'canva' && !projector.over;
+  const p = projector;
+  const live = p && !p.over && ((p.mode === 'media' && p.media && p.media.type === 'canva') || (p.mode === 'lyrics' && p.doc && p.doc.ppt));
   if (!live || !lines.length || (broadcast.style || {}).showSlides === false) return broadcast;
   return { ...broadcast, on: true, lines, bible: null, slide: null };
 }
