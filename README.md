@@ -143,6 +143,7 @@ Media tab → **▶ YouTube or Facebook link…** → paste the link (Share → 
   - `…/broadcast` is the lyrics, Bible verse and Canva page words only, with a see-through background, for the livestream.
   - `…/projector` is the same picture as the main screen.
 - **Phones and tablets:** scan the QR code (same window) on the church Wi-Fi and type the 4-digit PIN. Give each phone a role: Remote, Worship leader (words and chords), Speaker (next and back only), Stage view, or Messages (quick messages only). Turn off "Let new phones connect" once everyone is in.
+- **Stage screen:** ⚙ **Settings → Screens** sets its text size (Normal, Large or Extra large) and turns chords on or off. It applies to the stage monitor and to phones and tablets on **Stage view**; text still shrinks when a slide would not fit.
 - **Quick message** (header button or **M**): parking, ushers, nursery, find a person, or your own text, at the top or bottom of the projector and on the stage screen, for 30 s to "until I clear it". **Shift+M** clears it.
 - **Follow the worship leader:** if instant leader mode is set up in GH Song Book, tick "The projector follows the worship leader" and the projector moves with the leader's Lead mode.
 - The first time, Windows asks whether GH Show may use the network: click **Allow** (private networks).

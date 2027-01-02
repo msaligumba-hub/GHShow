@@ -292,16 +292,17 @@ function showStage(s) {
   $('sPart').textContent = s.media ? 'On screen: ' + s.media : s.stopped ? 'Not presenting' : s.mode === 'lyrics' ? s.part || '' : s.mode === 'logo' ? 'Logo on screen' : s.mode === 'clear' ? 'Words cleared' : '';
   const rows = $('sRows');
   rows.replaceChildren();
-  rows.classList.toggle('plain', !(s.rows || []).some((r) => r.c));   // verses and slides wrap like normal text
+  const chords = s.chords !== false;
+  rows.classList.toggle('plain', !(chords && (s.rows || []).some((r) => r.c)));   // verses and slides wrap like normal text
   const sd = $('sDoc'), showD = s.mode === 'lyrics' && s.doc;
   sd.hidden = !showD; rows.hidden = !!showD;
   if (showD && (!sd.firstChild || sd.firstChild.getAttribute('src') !== s.doc.url)) { const im = document.createElement('img'); im.src = s.doc.url; im.alt = ''; sd.replaceChildren(im); }
   (s.mode === 'lyrics' ? s.rows || [] : []).forEach((r) => {
-    if (r.c) { const c = document.createElement('div'); c.className = 'c'; c.textContent = r.c; rows.appendChild(c); }
+    if (r.c && chords) { const c = document.createElement('div'); c.className = 'c'; c.textContent = r.c; rows.appendChild(c); }
     if (r.w) { const w = document.createElement('div'); w.className = 'w'; w.textContent = r.w; rows.appendChild(w); }
   });
   // size the chord sheet to fill the space
-  let size = 6; rows.style.fontSize = size + 'vh';
+  let size = { Large: 9, 'Extra large': 12 }[s.size] || 6; rows.style.fontSize = size + 'vh';
   let g = 0;
   while (g++ < 60 && (rows.scrollHeight > rows.clientHeight + 1 || rows.scrollWidth > rows.clientWidth + 1) && size > 2) { size -= 0.2; rows.style.fontSize = size + 'vh'; }
   $('sNext').textContent = s.next ? s.next.label : '—';

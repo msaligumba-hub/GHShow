@@ -195,6 +195,7 @@ function send() {
   const projector = { mode: pm, lines: sl ? sl.lines : [], bible: sl && sl.bible, slide: sl && sl.slide, countdown: loop ? loop.label : '', bg: bgObj(sl), doc: (sl && sl.doc) || null, logo: logoObj(), style: styleFor(sl), media: pm === 'media' ? liveMedia : null, message: qmsg, textSize: cfg.textSize, transition: cfg.transition };
   const stage = {
     mode: projector.mode, song: liveSong ? liveSong.title : '', key: liveSong ? keyFor(liveSong) : '',
+    size: cfg.stageSize, chords: cfg.stageChords !== false,
     part: stopped ? 'Not presenting' : sl ? (sl.doc ? `${sl.label} of ${sl.doc.of}` : sl.label) : '', rows: sl ? sl.rows : [], doc: (sl && sl.doc) || null,
     next: nx ? { label: nx.label, line: nx.lines[0] || '' } : nextSongPreview(),
     countdown: loop ? loop.label : '',
@@ -2523,6 +2524,8 @@ $('qCopy').onclick = async () => { const k = $('qCopy').dataset.k; await saveQue
 $('bgNone').onclick = () => setBackground(null);
 $('transition').onchange = async () => { cfg = await window.gh.invoke('set-config', { transition: $('transition').value }); };
 $('textSize').onchange = async () => { cfg = await window.gh.invoke('set-config', { textSize: $('textSize').value }); send(); };
+$('stageSize').onchange = async () => { cfg = await window.gh.invoke('set-config', { stageSize: $('stageSize').value }); send(); };
+$('stageChords').onchange = async () => { cfg = await window.gh.invoke('set-config', { stageChords: $('stageChords').checked }); send(); };
 $('btnMsg').onclick = () => { stageMessage = $('stageMsg').value.trim(); $('btnMsgClear').hidden = !stageMessage; send(); if (stageMessage) toast('Sent to the stage screen.'); };
 $('stageMsg').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnMsg').click(); });
 $('btnMsgClear').onclick = () => { stageMessage = ''; $('stageMsg').value = ''; $('btnMsgClear').hidden = true; send(); };
@@ -2625,6 +2628,7 @@ window.addEventListener('beforeunload', () => { window.gh.invoke('clean-exit'); 
   cfg = init.config; lib = { songs: [], schedule: [], services: {}, ...init.library }; bgs = init.backgrounds; logo = init.logo; displays = init.displays;
   $('logo').src = logo; $('ver').textContent = 'Version ' + init.version;
   $('transition').value = cfg.transition || 'Fade'; $('textSize').value = cfg.textSize || 'Large';
+  $('stageSize').value = cfg.stageSize || 'Normal'; $('stageChords').checked = cfg.stageChords !== false;
   if (!cfg.background || (cfg.background.file && !bgs.some((b) => b.file === cfg.background.file))) { if (bgs[0]) cfg = await window.gh.invoke('set-config', { background: { type: bgs[0].type, file: bgs[0].file } }); }
   bibleVersions = await window.gh.invoke('bible-versions');
   drawServices(); drawSet(); drawSongs(); drawBgs(); drawCards(); drawChips(); drawBibleVersions(); drawSlides();

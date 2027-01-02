@@ -43,6 +43,8 @@ const DEFAULT_CONFIG = {
   background: { type: 'image', file: '01-midnight.jpg' },
   maxLines: 3,               // most lines on one slide; longer parts are split (⚙ Settings → Presenting, or Edit song)
   textSize: 'Large',
+  stageSize: 'Normal',      // the stage screen's words: 'Normal', 'Large' or 'Extra large'
+  stageChords: true,
   transition: 'Fade',
   outputsOff: { projector: false, stage: false },   // turned off: GH Show lets go of that screen so Windows can use it
   stopShows: 'logo',       // logo | background | black | media
